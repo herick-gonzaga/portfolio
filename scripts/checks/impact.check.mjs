@@ -237,7 +237,7 @@ async function checkDisclosure(t, page, at) {
     };
     requestAnimationFrame(tick);
   });
-  await page.click(`${ROW(3)} .ledger-title`);
+  await page.click(await page.center(`${ROW(3)} .ledger-title`, { scroll: false }));
   await sleep(700);
   const { heights, full } = await page.eval(() => ({
     heights: window.__ledgerHeights,
@@ -249,7 +249,7 @@ async function checkDisclosure(t, page, at) {
   t.eq(rows.map((r) => r.expanded), ['false', 'false', 'true', 'false'], `${at}: clicking a row opens it and closes the open one`);
   t.ok(rows[2].visible && rows[2].height >= rows[2].descHeight - 1 && !rows[0].visible && rows[0].height === 0, `${at}: only the clicked row's description shows`);
 
-  await page.click(`${ROW(3)} .ledger-title`);
+  await page.click(await page.center(`${ROW(3)} .ledger-title`, { scroll: false }));
   await sleep(600);
   rows = await page.eval(readRows);
   t.eq(rows.map((r) => r.expanded), ['false', 'false', 'false', 'false'], `${at}: clicking the open row closes it`);
@@ -342,7 +342,9 @@ async function checkMotion(t, browser, route) {
   await page.moveMouse(5, 5);
 
   // Rail scrub.
+  // Back at the top first, so the ledger is measured with no seam transform on its section.
   await page.eval(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await sleep(300);
   await page.eval(() => {
     const ledger = document.querySelector('#impact [data-ledger]');
     window.scrollTo({ top: ledger.getBoundingClientRect().top + scrollY - innerHeight * 0.72 + ledger.offsetHeight * 0.3, behavior: 'instant' });
@@ -635,7 +637,12 @@ export default {
       for (const width of [1440, 390]) {
         await live.viewport(width);
         await live.goto(url);
-        await live.eval(() => document.querySelector('#impact [data-ledger]').scrollIntoView({ block: 'center', behavior: 'instant' }));
+        // Ledger bottom at 85% of the viewport: the whole ledger shows and the Contact seam, which
+        // rises over Impact's lower part (src/scripts/story.ts), has not started.
+        await live.eval(() => {
+          const ledger = document.querySelector('#impact [data-ledger]');
+          window.scrollTo({ top: ledger.getBoundingClientRect().bottom + scrollY - innerHeight * 0.85, behavior: 'instant' });
+        });
         await live.waitFor(() => !document.querySelector('#impact .reveal-pending, #impact .reveal-active'), { timeout: 3000 });
         await sleep(200);
         await checkDisclosure(t, live, `${at} @${width}`);

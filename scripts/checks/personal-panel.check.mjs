@@ -23,7 +23,9 @@ function readClosed() {
   const dialog = document.querySelector('[data-personal-panel]');
   const triggers = [...document.querySelectorAll('[data-personal-open]')];
   return {
-    dialogs: document.querySelectorAll('dialog').length,
+    // The terminal overlay (src/components/Terminal.astro) is the page's only other dialog.
+    dialogs: document.querySelectorAll('dialog:not([data-terminal-overlay])').length,
+    overlays: document.querySelectorAll('dialog[data-terminal-overlay]').length,
     tag: dialog?.tagName,
     open: dialog?.open,
     ariaModal: dialog?.getAttribute('aria-modal'),
@@ -133,7 +135,7 @@ export default {
         await page.goto(baseUrl + route.path);
 
         const c = await page.eval(readClosed);
-        t.eq(c.dialogs, 1, `${at}: exactly one <dialog> on the page`);
+        t.eq([c.dialogs, c.overlays], [1, 1], `${at}: one personal-panel <dialog> plus the terminal overlay`);
         t.eq([c.tag, c.open, c.ariaModal], ['DIALOG', false, 'true'], `${at}: panel is a closed aria-modal <dialog>`);
         t.ok(c.titleMatches, `${at}: panel is labelled by its title`);
         t.eq(

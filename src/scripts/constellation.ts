@@ -26,11 +26,11 @@
  *
  * Contact: a small version (36 particles, no pointer response) in the same diagram shape, behind
  * the Contact heading. It is created the first time the section scrolls into view and assembles
- * there: the particles start scattered across the canvas and spring into the shape. Every time the
- * section comes back on screen it assembles again.
+ * there: the particles start scattered across the canvas and spring into the shape. Every time it
+ * comes back on screen it assembles again.
  *
  * Both: rendering is devicePixelRatio-aware (capped at 2); the requestAnimationFrame loop only runs
- * while the canvas's section is on screen and the tab is visible, and the wrapper's
+ * while the canvas is on screen (the hero: its section) and the tab is visible, and the wrapper's
  * data-constellation attribute reports "running" or "paused". Under prefers-reduced-motion, without
  * JS or without a 2D context, nothing is created and the page renders exactly as before; switching
  * to reduced motion later tears both down.
@@ -119,8 +119,10 @@ interface Config {
   name: 'hero' | 'contact';
   /** Holds the canvas (prepended). */
   wrapper: HTMLElement;
-  /** Its section: on-screen tracking and, for the hero, the pointer area. */
+  /** Its section: the pointer area (hero). */
   section: HTMLElement;
+  /** Runs only while this element is on screen (the section by default). */
+  watch?: HTMLElement;
   layout: () => Layout | null;
   budget: (width: number) => number;
   /** Pointer pull, link glow, parallax and the hub pulse (hero, fine pointers). */
@@ -542,7 +544,7 @@ function create(config: Config): Constellation | null {
   resize();
   ro.observe(wrapper);
   window.addEventListener('resize', resize, { passive: true });
-  io.observe(section);
+  io.observe(config.watch ?? section);
   watchDpr();
   if (pointerOn) {
     section.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -714,6 +716,8 @@ function initContact() {
         name: 'contact',
         wrapper,
         section,
+        // Its own box, not the section: the terminal further down keeps the section on screen.
+        watch: wrapper,
         layout: () => contactLayout(wrapper),
         budget: () => COUNT_CONTACT,
         pointer: false,

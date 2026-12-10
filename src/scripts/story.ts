@@ -70,6 +70,12 @@ export const DECK_DIM = 0.55;
 const RETRACT_BY = 0.6;
 /** Skills stepper and Journey-style tip: the line draws to this point of the viewport. */
 const DRAW_TIP = 70;
+/** Space (px) kept between a focused element and the section sheet rising over it. */
+/** Distance (px) above its pin line at which the first deck card counts as settled. */
+const DECK_SETTLE_SLACK = 8;
+const FOCUS_CLEARANCE = 24;
+/** How long (ms) a smooth scroll into view may take before the focus check stops waiting for it. */
+const FOCUS_SETTLE_MS = 1500;
 
 const PENDING = 'reveal-pending';
 const ACTIVE = 'reveal-active';
@@ -100,7 +106,7 @@ export function initStory(ctx: StoryContext): Set<Element> {
     const sub = gsap.matchMedia();
     sub.add('(max-width: 1199.98px)', () => initStepper(ctx, claimed));
     sub.add('(min-width: 1200px)', () => initRing(ctx));
-    sub.add(DECK_QUERY, () => initDeck(ctx));
+    sub.add(DECK_QUERY, () => initDeck(ctx, claimed));
     return () => {
       sub.revert();
       cleanups.forEach((fn) => fn());
@@ -131,12 +137,41 @@ function finish(gsap: typeof GSAP, els: Element[]) {
   els.forEach((el) => el.classList.remove(ACTIVE));
 }
 
+/**
+ * Keeps keyboard focus visible where one layer slides over another (a seam's incoming section, the
+ * deck's second card). The browser sees a covered element as in view, so it does not scroll; two
+ * frames after focus, and again where its own smooth scroll into view ends, the page scrolls
+ * back until the element clears the covering layer. While the covered layer is held in place,
+ * scrolling back only moves the covering one down, so the element is uncovered where it is.
+ * `coverOf` names the layer that may cover a focused element, or null.
+ */
+function uncoverOnFocus(coverOf: (el: Element) => HTMLElement | null): Cleanup {
+  const onFocusIn = (event: FocusEvent) => {
+    const el = event.target as Element | null;
+    const cover = el instanceof Element ? coverOf(el) : null;
+    if (!el || !cover) return;
+    const uncover = () => {
+      if (document.activeElement !== el) return;
+      const overlap = el.getBoundingClientRect().bottom - cover.getBoundingClientRect().top + FOCUS_CLEARANCE;
+      if (overlap > 0) window.scrollTo({ top: Math.max(0, window.scrollY - overlap), behavior: 'instant' });
+    };
+    requestAnimationFrame(() => requestAnimationFrame(uncover));
+    // A smooth scroll into view (scroll-behavior: smooth) lands later: check again where it ends.
+    window.addEventListener('scrollend', uncover, { once: true });
+    window.setTimeout(() => window.removeEventListener('scrollend', uncover), FOCUS_SETTLE_MS);
+  };
+  document.addEventListener('focusin', onFocusIn);
+  return () => document.removeEventListener('focusin', onFocusIn);
+}
+
 /* ---------- Section seams ---------- */
 
 function initSeams({ ScrollTrigger, smooth }: StoryContext): Cleanup {
   const sections = [...document.querySelectorAll<HTMLElement>('main > section[data-tone]')];
   const triggers: ScrollTriggerType[] = [];
   const added: HTMLElement[] = [];
+  /** Each outgoing section and the section that rises over it. */
+  const covers = new Map<HTMLElement, HTMLElement>();
   sections.forEach((section, i) => {
     section.classList.add('seam-layer');
     section.style.zIndex = String(i + 1);
@@ -197,9 +232,35 @@ function initSeams({ ScrollTrigger, smooth }: StoryContext): Cleanup {
     });
     triggers.push(trigger);
     previous = { incoming, trigger };
+    covers.set(out, incoming);
   }
 
+  // An in-page link (#top, the navbar) whose target sits in a held section: the browser would aim
+  // at the transformed box and land short. The transform is lifted while the click's default action
+  // computes the scroll target, and put back before the next paint; focus and the URL hash stay
+  // native.
+  const onAnchorClick = (event: MouseEvent) => {
+    const link = (event.target as Element | null)?.closest?.('a[href^="#"]');
+    const id = link?.getAttribute('href')?.slice(1);
+    const held = id ? document.getElementById(decodeURIComponent(id))?.closest<HTMLElement>('.seam-out') : null;
+    if (!held?.style.transform) return;
+    const transform = held.style.transform;
+    held.style.transform = '';
+    requestAnimationFrame(() => {
+      if (!held.style.transform) held.style.transform = transform;
+    });
+  };
+  document.addEventListener('click', onAnchorClick, true);
+
+  // Keyboard focus on something the next section has risen over stays visible.
+  const stopUncover = uncoverOnFocus((el) => {
+    const held = el.closest<HTMLElement>('.seam-out');
+    return held ? (covers.get(held) ?? null) : null;
+  });
+
   return () => {
+    document.removeEventListener('click', onAnchorClick, true);
+    stopUncover();
     triggers.forEach((st) => st.kill());
     constellation.hero?.retract(0);
     added.forEach((el) => el.remove());
@@ -447,11 +508,36 @@ function settle(card: HTMLElement) {
   card.dispatchEvent(new CustomEvent('deck:settle'));
 }
 
-function initDeck({ ScrollTrigger }: StoryContext): Cleanup {
+function initDeck({ gsap, ScrollTrigger }: StoryContext, claimed: Set<Element>): Cleanup {
   const deck = document.querySelector<HTMLElement>('[data-deck]');
   const cards = deck ? [...deck.querySelectorAll<HTMLElement>(':scope > .deck-card')] : [];
   if (!deck || cards.length < 2) return () => {};
   const [first, second] = cards;
+  // The deck owns its cards' transform, so their entrance is a fade (the generic reveal would
+  // clear the deck's scale when it finishes).
+  cards.forEach((card) => claimed.add(card));
+  const pending = cards.filter(below);
+  hold(pending);
+  const entrances = pending.map((card) =>
+    ScrollTrigger.create({
+      trigger: card,
+      start: ENTER,
+      once: true,
+      onEnter: () => {
+        card.classList.add(ACTIVE);
+        card.classList.remove(PENDING);
+        gsap.fromTo(card, { opacity: 0 }, {
+          opacity: 1,
+          duration: 0.6,
+          ease: 'power1.out',
+          onComplete: () => {
+            gsap.set(card, { clearProps: 'opacity' });
+            card.classList.remove(ACTIVE);
+          },
+        });
+      },
+    }),
+  );
   document.documentElement.toggleAttribute('data-deck-pinned', true);
   const shade = document.createElement('div');
   shade.className = 'deck-shade';
@@ -473,8 +559,9 @@ function initDeck({ ScrollTrigger }: StoryContext): Cleanup {
   // sits in the flow. The first card starts at the deck's top, the second one row (+ gap) below.
   const secondAt = () => first.offsetHeight + (Number.parseFloat(getComputedStyle(deck).rowGap) || 0);
   const triggers = [
-    // The first card settles as it sticks.
-    ScrollTrigger.create({ trigger: deck, start: () => `top ${pinTop() + 1}px`, onEnter: () => settle(first) }),
+    // The first card settles as it sticks (within DECK_SETTLE_SLACK, so a scroll that stops on the
+    // pin line, give or take subpixel rounding, still settles it).
+    ScrollTrigger.create({ trigger: deck, start: () => `top ${pinTop() + DECK_SETTLE_SLACK}px`, onEnter: () => settle(first) }),
     // The second card covers it: from touching its bottom edge to landing on its pinned top.
     ScrollTrigger.create({
       trigger: deck,
@@ -486,8 +573,15 @@ function initDeck({ ScrollTrigger }: StoryContext): Cleanup {
     }),
   ];
 
+  // Focus on the first card's links while the second covers them stays visible.
+  const stopUncover = uncoverOnFocus((el) => (first.contains(el) ? second : null));
+
   return () => {
+    stopUncover();
     triggers.forEach((st) => st.kill());
+    entrances.forEach((st) => st.kill());
+    gsap.set(cards, { clearProps: 'opacity' });
+    cards.forEach((card) => card.classList.remove(PENDING, ACTIVE));
     shade.remove();
     first.classList.remove('deck-scrubbed');
     first.style.transform = '';

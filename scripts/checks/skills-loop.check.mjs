@@ -12,9 +12,10 @@
  *   ~8s after the pointer leaves; ArrowLeft/ArrowRight/Home/End move and select with a visible focus
  *   ring; the orbit stops while the section is offscreen.
  * - <1200px: a stepper accordion, first step open, one open at a time, aria-expanded/aria-controls
- *   on the step buttons and role="region" panels; tapping the node opens its step; the pulse runs
- *   down the line; no auto-cycling.
- * - prefers-reduced-motion: no pulse, no auto-cycle, first pillar selected, instant switches.
+ *   on the step buttons and role="region" panels; tapping the node opens its step; the connector
+ *   draws down with the scroll and lights the first node (src/scripts/story.ts); no auto-cycling.
+ * - prefers-reduced-motion: no pulse, no connector fill, no auto-cycle, first pillar selected,
+ *   instant switches.
  * - No JS: no ring, all four pillars stacked and visible.
  */
 import { sleep } from './lib/browser.mjs';
@@ -145,7 +146,13 @@ function readMobile() {
         h3: trigger.parentElement.tagName,
       };
     }),
-    pulse: getComputedStyle(steps[0].querySelector('.loop-step-line'), '::after').animationName,
+    drawn: root.hasAttribute('data-story-drawn'),
+    fill: (() => {
+      const fill = steps[0].querySelector('[data-loop-fill]');
+      const m = new DOMMatrix(getComputedStyle(fill).transform);
+      return { display: getComputedStyle(fill).display, scale: m.d };
+    })(),
+    firstLit: steps[0].querySelector('.loop-step-node').classList.contains('is-lit'),
     hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   };
 }
@@ -289,19 +296,33 @@ async function checkMobile(t, browser, route, width) {
   await page.reducedMotion(false);
   await page.goto(`${route.baseUrl}${route.path}`);
   await page.eval(scrollToLoop);
+  // Let the scroll-driven connector catch up with the jump.
+  await sleep(300);
   const m = await page.eval(readMobile);
   t.eq(m.mode, 'accordion', `${at}: stepper accordion layout`);
   t.eq(m.ringDisplay, 'none', `${at}: no ring`);
   t.ok(m.steps.every((s) => s.triggerShown && s.h3 === 'H3' && s.controls && s.role === 'region' && s.labelledby), `${at}: step buttons in headings control their regions`);
   t.eq(m.steps.map((s) => [s.expanded, s.hidden]), [['true', false], ['false', true], ['false', true], ['false', true]], `${at}: the first step is open`);
-  t.eq(m.pulse, 'loop-drop', `${at}: the pulse runs down the line`);
+  t.ok(m.drawn && m.fill.display === 'block' && m.fill.scale > 0, `${at}: the connector draws down with the scroll`, JSON.stringify(m.fill));
+  t.ok(m.firstLit, `${at}: the first node lights as the line reaches it`);
   t.ok(m.hscroll <= 0, `${at}: no horizontal scroll`, `${m.hscroll}px`);
 
-  await page.click('#skills [data-loop-step]:nth-child(3) [data-loop-trigger]');
+  // Taps land where a reader sees the steps: with the end of Skills just inside the screen. Further
+  // down, Skills is held while the Projects sheet rises over it (src/scripts/story.ts).
+  const tapAt = async (selector) => {
+    await page.eval(() => {
+      let top = 0;
+      for (let el = document.getElementById('skills'); el; el = el.offsetParent) top += el.offsetTop;
+      const bottom = top + document.getElementById('skills').offsetHeight;
+      window.scrollTo({ top: bottom - innerHeight + 8, behavior: 'instant' });
+    });
+    await sleep(300);
+    await page.click(await page.center(selector, { scroll: false }));
+  };
+  await tapAt('#skills [data-loop-step]:nth-child(3) [data-loop-trigger]');
   t.eq(await page.eval(openIndex), 2, `${at}: tapping a step opens it and closes the others`);
   // The node on the line is part of the button's hit area.
-  const node = await page.center('#skills [data-loop-step]:nth-child(2) .loop-step-node');
-  await page.click(node);
+  await tapAt('#skills [data-loop-step]:nth-child(2) .loop-step-node');
   t.eq(await page.eval(openIndex), 1, `${at}: tapping a node opens its step`);
   if (width === 390) {
     await sleep(5600);
@@ -325,10 +346,11 @@ async function checkReduced(t, browser, route) {
       return {
         motion: root.hasAttribute('data-motion'),
         orbit: getComputedStyle(root.querySelector('[data-loop-orbit]')).display,
-        pulse: getComputedStyle(root.querySelector('.loop-step-line'), '::after').display,
+        fill: getComputedStyle(root.querySelector('[data-loop-fill]')).display,
+        lit: root.querySelectorAll('.is-lit').length,
       };
     });
-    t.eq(state, { motion: false, orbit: 'none', pulse: 'none' }, `${at}: no pulse`);
+    t.eq(state, { motion: false, orbit: 'none', fill: 'none', lit: 0 }, `${at}: no pulse, no connector fill, no lit nodes`);
     if (width === 1440) {
       await sleep(5600);
       t.eq(await page.eval(selectedIndex), 0, `${at}: no auto-cycle, first pillar stays selected`);

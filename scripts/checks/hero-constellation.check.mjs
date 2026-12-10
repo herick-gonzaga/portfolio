@@ -7,7 +7,7 @@
  *   scaled by devicePixelRatio. It animates while the hero is visible and stops (frozen pixels,
  *   data-constellation="paused") when the hero scrolls offscreen or the tab is hidden, then
  *   resumes. The SVG's static edges fade out; the localized nodes and hub stay in the DOM above
- *   the canvas. The cursor repels nearby particles and parallaxes the canvas by at most 7px.
+ *   the canvas. The cursor pulls nearby particles towards it and parallaxes the canvas by at most 7px.
  * - Entrance: once the fonts are loaded, the H1 is split into masked lines that rise one after
  *   another; the status line and the CTAs follow; SplitText is reverted at the end.
  * - Role scramble: after the headline's entrance has fully settled, the first role on the status line
@@ -168,16 +168,16 @@ async function checkConstellation(t, browser, url, route) {
   await page.eval(frames, 6);
   t.ok(a !== (await page.eval(canvasHash)), `${at}: particles move between frames`);
 
-  // Pointer: repel around the cursor and a small parallax.
+  // Pointer: particles drift towards the cursor, and a small parallax.
   const mid = await page.eval(spokeMid);
   const free = await page.eval(litAround, mid.x, mid.y, 26, 10);
   await page.moveMouse(Math.round(mid.x), Math.round(mid.y));
   await sleep(1500);
-  const repelled = await page.eval(litAround, mid.x, mid.y, 26, 10);
-  t.ok(free > 0 && repelled < free * 0.25, `${at}: particles near the cursor are repelled`, `lit px ${free} → ${repelled}`);
+  const pulled = await page.eval(litAround, mid.x, mid.y, 26, 10);
+  t.ok(pulled > Math.max(free, 1) * 2, `${at}: particles near the cursor are pulled towards it`, `lit px ${free} → ${pulled}`);
   const [px, py] = await page.eval(parallaxOffset);
   t.ok(Math.hypot(px, py) > 0.5 && Math.abs(px) <= 7.01 && Math.abs(py) <= 7.01, `${at}: canvas parallaxes a few px with the pointer`, `${px}, ${py}`);
-  t.note(`${at}: lit px near the spoke ${free} free / ${repelled} under the cursor, parallax ${px.toFixed(1)}, ${py.toFixed(1)}px`);
+  t.note(`${at}: lit px near the spoke ${free} free / ${pulled} under the cursor, parallax ${px.toFixed(1)}, ${py.toFixed(1)}px`);
 
   // Offscreen: the loop stops and the pixels freeze; back on screen it resumes.
   await page.eval(() => window.scrollTo(0, document.getElementById('top').offsetHeight + 400));

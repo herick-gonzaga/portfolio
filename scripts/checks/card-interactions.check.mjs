@@ -9,7 +9,9 @@
  *   `transform: none` after the cursor leaves, and never tilt on touch or under reduced motion.
  * - Count-up: the featured metrics start at 0 below the fold, count up once in the locale's number
  *   format (mono font, prefixes such as "R$" kept) and end on the exact locale text; screen readers always get the
- *   final value; values on screen at load, and every value under reduced motion, are static.
+ *   final value; values on screen at load, and every value under reduced motion, are static. With
+ *   the featured deck pinned (1024px and up), each card's metrics count once that card settles, so
+ *   the checks hover and read each featured card at its resting stop in the deck.
  * - Magnetic CTAs: "View projects", the navbar "Get in touch" and "Email me" drift toward a cursor
  *   within 80px (at most 8px per axis), not beyond, and spring back; never on touch or under
  *   reduced motion.
@@ -43,9 +45,41 @@ const settled = (sel) => {
   return el && !el.closest('.reveal-pending, .reveal-active') && getComputedStyle(el).opacity === '1';
 };
 
-/** Scrolls `sel` to the centre, waits for its reveal to finish and returns its box. */
+/**
+ * Scroll position at which featured card `n` (1 or 2) of the pinned deck rests: the first one just
+ * stuck (nothing over it yet), the second one landed on top of it (src/scripts/story.ts).
+ */
+const deckStop = (n) => {
+  const deck = document.querySelector('[data-deck]');
+  const first = deck.querySelector('.deck-card');
+  let top = 0;
+  for (let el = deck; el; el = el.offsetParent) top += el.offsetTop;
+  const pinTop = parseFloat(getComputedStyle(first).top);
+  const secondAt = first.offsetHeight + (parseFloat(getComputedStyle(deck).rowGap) || 0);
+  return Math.round(n === 1 ? top - pinTop : top + secondAt - pinTop + 2);
+};
+
+/** Scrolls to featured card `n`'s resting stop when the deck is pinned; false otherwise. */
+async function toDeckCard(page, n) {
+  if (!(await page.eval(() => document.documentElement.hasAttribute('data-deck-pinned')))) return false;
+  const y = await page.eval(deckStop, n);
+  await page.eval((top) => window.scrollTo({ top, behavior: 'instant' }), y);
+  await sleep(350);
+  return true;
+}
+
+/**
+ * Scrolls `sel` to the centre (a featured card of the pinned deck: to its resting stop), waits for
+ * its reveal to finish and returns its box.
+ */
 async function bring(page, sel) {
-  await page.eval((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
+  const card = await page.eval((s) => {
+    const el = document.querySelector(s).closest('.deck-card');
+    return el ? [...el.parentElement.querySelectorAll(':scope > .deck-card')].indexOf(el) + 1 : 0;
+  }, sel);
+  if (!card || !(await toDeckCard(page, card))) {
+    await page.eval((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
+  }
   await page.waitFor(settled, { args: [sel], timeout: 3000 });
   await sleep(100);
   return page.eval((s) => {
@@ -170,7 +204,8 @@ async function checkCountUp(t, page, at, locale) {
   t.eq(start.map((m) => m.shown), FEATURED_START, `${at}: metrics below the fold wait at 0 with their prefix and suffix`);
   t.ok(start.every((m) => m.font.includes('JetBrains Mono')), `${at}: metrics keep the mono font`);
 
-  await page.eval(() => document.querySelector('#projects dl').scrollIntoView({ block: 'center' }));
+  // With the deck pinned, the first card's stats start when it sticks; otherwise when in view.
+  if (!(await toDeckCard(page, 1))) await page.eval(() => document.querySelector('#projects dl').scrollIntoView({ block: 'center' }));
   const frames = await page.eval(
     () =>
       new Promise((resolve) => {
@@ -192,11 +227,16 @@ async function checkCountUp(t, page, at, locale) {
   t.ok(increasing && distinct >= 10, `${at}: R$ 500 counts up over many frames`, `${distinct} values`);
   const between = big.filter((v) => num(v) > 0 && num(v) < 500);
   t.ok(between.length > 0 && between.every((v) => v.startsWith('R$')), `${at}: intermediate values keep the "R$" prefix`, JSON.stringify(between.slice(0, 3)));
-  t.eq(frames.at(-1), expected, `${at}: metrics end on the exact locale values`);
+  // The second deck card's stats start once it has landed on the first.
+  if (await toDeckCard(page, 2)) await sleep(2400);
+  const final = (await page.eval(readMetrics)).map((m) => m.shown);
+  t.eq(final, expected, `${at}: metrics end on the exact locale values`);
 
   await page.eval(() => window.scrollTo(0, 0));
   await sleep(300);
-  await page.eval(() => document.querySelector('#projects dl').scrollIntoView({ block: 'center' }));
+  if (!(await toDeckCard(page, 1))) await page.eval(() => document.querySelector('#projects dl').scrollIntoView({ block: 'center' }));
+  await sleep(300);
+  await toDeckCard(page, 2);
   await sleep(300);
   t.eq((await page.eval(readMetrics)).map((m) => m.shown), expected, `${at}: count-up runs only once`);
 }
@@ -328,7 +368,16 @@ async function checkLoadedInView(t, browser, url, at) {
   });
   await page.goto(url);
   await ready(page);
-  const m = await page.eval(readMetrics);
+  // Only metrics inside the viewport count: with the deck pinned, the second card sits below.
+  const m = await page.eval(() =>
+    [...document.querySelectorAll('#projects dl dd')]
+      .filter((dd) => {
+        const r = dd.getBoundingClientRect();
+        return r.bottom > 0 && r.top < innerHeight;
+      })
+      .map((dd) => ({ shown: dd.querySelector('[data-countup]').textContent.trim(), sr: dd.querySelector('.sr-only')?.textContent.trim() })),
+  );
+  t.ok(m.length >= 3, `${at}: a featured card's metrics are on screen at load`, `${m.length} on screen`);
   t.eq(m.map((x) => x.shown), m.map((x) => x.sr), `${at}: metrics already on screen at load stay as rendered`);
   await page.close();
 }

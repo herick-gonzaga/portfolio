@@ -47,7 +47,10 @@ const readState = () => {
     const pending = el.classList.contains('reveal-pending');
     // A pending element is drawn 16px lower; its layout position is 16px higher.
     const top = el.getBoundingClientRect().top - (pending ? 16 : 0);
-    return { pending, top, opacity: s.opacity, transform: s.transform };
+    const name = `${el.closest('section')?.id ?? 'page'} ${el.tagName.toLowerCase()}${el.dataset.enter ? `[${el.dataset.enter}]` : ''}`;
+    // The pinned deck's covered card keeps its scale (src/scripts/story.ts).
+    const covered = el.matches('.deck-card') && document.querySelector('[data-deck]')?.dataset.deckProgress === '1.000';
+    return { name, pending, top, opacity: s.opacity, transform: s.transform, covered };
   });
   const bar = document.querySelector('.scroll-progress');
   const bs = bar && getComputedStyle(bar);
@@ -130,7 +133,7 @@ async function readWithoutJs(page, url) {
   return { items, bars: bars.length, lenis: attributes.includes('class') && /\blenis\b/.test(htmlClass) };
 }
 
-const final = (i) => i.opacity === '1' && i.transform === 'none';
+const final = (i) => i.opacity === '1' && (i.transform === 'none' || (i.covered && i.transform === 'matrix(0.96, 0, 0, 0.96, 0, 0)'));
 
 async function checkMotion(t, browser, url, at) {
   // Delay the contact details by 300ms before motion.ts runs (it reads data-reveal-delay at init).
@@ -198,7 +201,8 @@ async function checkMotion(t, browser, url, at) {
   const cls = await page.eval(scrollForShifts);
   t.eq(cls, 0, `${at}: scrolling the whole page causes no layout shift`);
   const end = await page.eval(readState);
-  t.ok(end.items.every((i) => !i.pending && final(i)), `${at}: every element ends revealed and untransformed`);
+  const unfinished = end.items.filter((i) => i.pending || !final(i));
+  t.ok(unfinished.length === 0, `${at}: every element ends revealed and untransformed (the covered deck card at scale 0.96)`, JSON.stringify(unfinished));
   t.near(await page.eval(barScale), 1, 0.01, `${at}: progress bar is full at the bottom`);
 
   await page.eval(() => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2));

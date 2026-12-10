@@ -163,6 +163,8 @@ const data: TerminalData = {
 
 <script>
   import type { TerminalController } from '../scripts/terminal';
+  // A plain asset URL, so the stylesheet stays out of the page's render-blocking CSS.
+  import overlayCss from '../styles/terminal-overlay.css?url';
 
   const root = document.querySelector<HTMLElement>('[data-terminal]');
   if (root) {
@@ -212,10 +214,24 @@ const data: TerminalData = {
       [...document.querySelectorAll('dialog[open]')].some((d) => d !== overlay) ||
       document.querySelector('[data-mobile-menu]:not([hidden])') !== null;
 
+    /** Adds the overlay's stylesheet on first use and resolves once it has loaded (or failed). */
+    let stylesLoaded: Promise<void> | null = null;
+    const overlayStyles = () =>
+      (stylesLoaded ??= new Promise<void>((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = overlayCss;
+        link.addEventListener('load', () => resolve(), { once: true });
+        link.addEventListener('error', () => resolve(), { once: true });
+        document.head.append(link);
+      }));
+
     async function openOverlay() {
       if (overlay.open) return;
-      // Mount in place first: the module finds its elements inside the terminal block.
-      await start();
+      // Mount in place first: the module finds its elements inside the terminal block. The overlay's
+      // styles arrive with the first open (src/styles/terminal-overlay.css).
+      await Promise.all([start(), overlayStyles()]);
+      if (overlay.open) return;
       const box = windowEl.getBoundingClientRect();
       placeholder.className = `terminal-placeholder ${windowEl.className}`;
       placeholder.style.height = `${box.height}px`;
@@ -266,54 +282,6 @@ const data: TerminalData = {
 </script>
 
 <style>
-  /*
-   * Overlay (backtick shortcut): the terminal window centred over a dimmed page, rising in. The body
-   * gets a little taller there. Instant under reduced motion (global CSS).
-   */
-  .terminal-overlay {
-    width: min(880px, calc(100% - 32px));
-    max-width: none;
-    max-height: calc(100dvh - 32px);
-    margin: auto;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    background: transparent;
-  }
-
-  .terminal-overlay::backdrop {
-    background-color: rgb(5 7 13 / 0.72);
-  }
-
-  .terminal-overlay[open] {
-    animation: terminal-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .terminal-overlay[open]::backdrop {
-    animation: terminal-fade 200ms ease-out;
-  }
-
-  .terminal-overlay .terminal {
-    margin-top: 0;
-  }
-
-  .terminal-overlay .terminal-body {
-    height: min(520px, calc(100dvh - 120px));
-  }
-
-  @keyframes terminal-in {
-    from {
-      opacity: 0;
-      transform: translateY(16px) scale(0.985);
-    }
-  }
-
-  @keyframes terminal-fade {
-    from {
-      opacity: 0;
-    }
-  }
-
   .terminal {
     overflow: hidden;
     border: 1px solid var(--color-ink-border);
