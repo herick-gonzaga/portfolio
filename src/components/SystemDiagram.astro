@@ -104,7 +104,7 @@ const d = (e: { x1: number; y1: number; x2: number; y2: number }) => `M${e.x1} $
     {upperSpokes.map((e, i) => <path d={d(e)} stroke={`url(#sd-edge-${i})`} />)}
   </g>
 
-  <g class="sd-hub">
+  <g class="sd-hub" data-cursor="hover">
     <circle cx={cx} cy={cy} r={RING_R} fill="none" stroke="url(#sd-hub)" stroke-width="1" opacity="0.25"></circle>
     <circle cx={cx} cy={cy} r={R} class="fill-ink" stroke="url(#sd-hub)" stroke-width="2"></circle>
     <text x={cx} y={cy + 5} text-anchor="middle" font-size="14" font-weight="700" class="fill-white font-sans">
@@ -182,6 +182,19 @@ const d = (e: { x1: number; y1: number; x2: number; y2: number }) => `M${e.x1} $
     animation: none;
     opacity: 0;
     transition: opacity 1.2s ease-out;
+  }
+
+  /* Retract (src/scripts/constellation.ts): each node scales around its own centre. */
+  .sd-node {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* With the constellation running, clicking the hub sends a pulse (fine pointers). */
+  @media (hover: hover) and (pointer: fine) {
+    :global(.is-constellation) .sd-hub {
+      cursor: pointer;
+    }
   }
 
   @keyframes sd-draw {

@@ -13,6 +13,8 @@
  *   later section always paints over an earlier one. A seam never starts before the previous one
  *   has finished (a section shorter than the viewport is first covered, then held), and a section
  *   whose seam is complete is hidden (visibility), since the next one covers it entirely.
+ * - Hero retract: the hero's seam progress also retracts the constellation's four discipline nodes
+ *   into the hub (src/scripts/constellation.ts), complete by 60% of the seam.
  * - Header entrances (data-enter on the Section header, see Section.astro): "lines" (the H2 rises
  *   line by line from behind a mask, SplitText, reverted afterwards), "slide" (from the left) and
  *   "fade" (slow, with a slight scale). "rise" stays with the default scroll reveal.
@@ -43,6 +45,7 @@
 import type { gsap as GSAP } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerType } from 'gsap/ScrollTrigger';
 import type { SplitText as SplitTextType } from 'gsap/SplitText';
+import * as constellation from './constellation';
 
 export interface StoryContext {
   gsap: typeof GSAP;
@@ -63,6 +66,8 @@ const ENTER = '15% bottom';
 export const DECK_QUERY = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
 export const DECK_SCALE = 0.96;
 export const DECK_DIM = 0.55;
+/** The hero's nodes are fully retracted at this share of its seam. */
+const RETRACT_BY = 0.6;
 /** Skills stepper and Journey-style tip: the line draws to this point of the viewport. */
 const DRAW_TIP = 70;
 
@@ -161,7 +166,9 @@ function initSeams({ ScrollTrigger, smooth }: StoryContext): Cleanup {
     added.push(shade);
 
     let distance = 0;
+    const isHero = out.id === 'top';
     const apply = (p: number) => {
+      if (isHero) constellation.hero?.retract(p / RETRACT_BY);
       out.dataset.seam = p.toFixed(3);
       out.style.visibility = p >= 1 ? 'hidden' : '';
       if (p <= 0) {
@@ -194,6 +201,7 @@ function initSeams({ ScrollTrigger, smooth }: StoryContext): Cleanup {
 
   return () => {
     triggers.forEach((st) => st.kill());
+    constellation.hero?.retract(0);
     added.forEach((el) => el.remove());
     sections.forEach((section) => {
       section.classList.remove('seam-layer', 'seam-in', 'seam-out');
