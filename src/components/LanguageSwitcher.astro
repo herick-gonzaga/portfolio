@@ -28,7 +28,7 @@ const CurrentFlag = flags[locales.find((l) => l.code === locale)!.country];
 const menuId = `${id}-menu`;
 ---
 
-<div class="relative" data-lang-switcher>
+<div class:list={['relative', id === 'lang-desktop' && 'vt-lang']} data-lang-switcher>
   <button
     type="button"
     class="inline-flex h-touch items-center md:h-10 gap-2 rounded-button border border-ink-border px-3 font-mono text-mono text-white transition-colors duration-hover ease-out hover:border-muted-dark hover:bg-ink-surface"
@@ -89,7 +89,9 @@ const menuId = `${id}-menu`;
       menu.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
       const current = options.findIndex((a) => a.getAttribute('aria-current') === 'true');
-      options[focusIndex ?? Math.max(current, 0)]?.focus();
+      // preventScroll, as in close(): the menu sits in the sticky navbar, and a plain focus() scrolls
+      // the page toward the bar's in-flow position at the top, losing the reader's place.
+      options[focusIndex ?? Math.max(current, 0)]?.focus({ preventScroll: true });
     }
 
     function close(returnFocus = false) {
@@ -122,10 +124,10 @@ const menuId = `${id}-menu`;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        options[(index + step + options.length) % options.length].focus();
+        options[(index + step + options.length) % options.length].focus({ preventScroll: true });
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
-        options[event.key === 'Home' ? 0 : options.length - 1].focus();
+        options[event.key === 'Home' ? 0 : options.length - 1].focus({ preventScroll: true });
       }
     });
 
@@ -144,9 +146,29 @@ const menuId = `${id}-menu`;
         } catch {
           // Storage can be unavailable (private mode, blocked site data); navigation still works.
         }
-        // Land on the same section in the target locale.
+        // Land on the same reading position in the target locale. The pages differ in length by
+        // language, so the position is kept relative to a section: the section under the navbar and
+        // how far into it the navbar's bottom edge sits. The head script in src/layouts/Base.astro
+        // restores it before the target page's first render; the #hash is re-added there too, so
+        // the browser's own fragment scroll never overrides the restored position.
         const url = new URL(option.getAttribute('href')!, location.href);
-        url.hash = location.hash;
+        const navBottom = document.querySelector('[data-navbar]')?.getBoundingClientRect().bottom ?? 0;
+        const sections = Array.from(document.querySelectorAll<HTMLElement>('#main > section[id]'));
+        const current = sections.filter((s) => s.getBoundingClientRect().top <= navBottom).at(-1);
+        if (current) {
+          const box = current.getBoundingClientRect();
+          try {
+            sessionStorage.setItem(
+              'lang-scroll',
+              JSON.stringify({ path: url.pathname, id: current.id, progress: (navBottom - box.top) / box.height, hash: location.hash }),
+            );
+            url.hash = '';
+          } catch {
+            url.hash = location.hash;
+          }
+        } else {
+          url.hash = location.hash;
+        }
         option.href = url.href;
         close();
       });

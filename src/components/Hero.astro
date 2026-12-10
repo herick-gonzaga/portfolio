@@ -28,9 +28,12 @@ const introParts =
 ---
 
 <section id="top" class="hero relative overflow-hidden bg-ink text-white">
-  <!-- Starts the CSS load sequence before first paint; without JS the hero renders in its final state. -->
+  <!--
+    Starts the CSS load sequence before first paint; without JS the hero renders in its final state.
+    Skipped after a language switch (data-lang-switch, set in Base.astro): the copy is already on screen.
+  -->
   <script is:inline>
-    document.body.classList.add('hero-ready');
+    if (!document.documentElement.hasAttribute('data-lang-switch')) document.body.classList.add('hero-ready');
   </script>
   <div class="hero-grid pointer-events-none absolute inset-0" aria-hidden="true"></div>
 
@@ -59,7 +62,7 @@ const introParts =
           </span>
         </span>
       </p>
-      <h1 class="hero-title mt-6 max-w-h1 text-h1 font-semibold text-white">{profile.headline}</h1>
+      <h1 class="hero-title vt-title mt-6 max-w-h1 text-h1 font-semibold text-white">{profile.headline}</h1>
       <p class="hero-title hero-intro mt-6 max-w-[56ch] text-body-lg text-muted-dark">
         {
           introParts ? (

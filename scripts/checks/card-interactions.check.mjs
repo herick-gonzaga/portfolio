@@ -5,7 +5,7 @@
  *   hover the glow and the border light fade in, centred on the cursor (--spot-x/--spot-y), cobalt
  *   on light cards and cobalt-soft on the dark featured card, and fade out on leave. The spec hover
  *   shadow is kept. (The ledger row's own tint is covered by impact.check.mjs.)
- * - Tilt: project cards only; they lean toward the cursor (at most 6deg per axis), return to
+ * - Tilt: project cards only; they lean toward the cursor (at most 3deg per axis, under a light sheen), return to
  *   `transform: none` after the cursor leaves, and never tilt on touch or under reduced motion.
  * - Count-up: the featured metrics start at 0 below the fold, count up once in the locale's number
  *   format (mono font, prefixes such as "R$" kept) and end on the exact locale text; screen readers always get the
@@ -139,12 +139,12 @@ async function checkTilt(t, page, at) {
     await page.moveMouse(box.left + box.width * 0.95, box.top + box.height * 0.05);
     await sleep(350);
     const near = await page.eval(readTilt, hook);
-    t.ok(near.tx > 4 && near.tx <= 6 && near.ty > 4 && near.ty <= 6, `${at}: project card ${i} tilts toward the cursor, at most 6deg`, JSON.stringify(near));
+    t.ok(near.tx > 2 && near.tx <= 3 && near.ty > 2 && near.ty <= 3, `${at}: project card ${i} tilts toward the cursor, at most 3deg`, JSON.stringify(near));
     t.ok(near.transform.startsWith('matrix3d('), `${at}: project card ${i} is rotated in 3D while hovered`, near.transform);
     await page.moveMouse(box.left + box.width * 0.05, box.top + box.height * 0.95);
     await sleep(350);
     const opposite = await page.eval(readTilt, hook);
-    t.ok(opposite.tx < -4 && opposite.tx >= -6 && opposite.ty < -4 && opposite.ty >= -6, `${at}: project card ${i} follows the cursor to the opposite corner`, JSON.stringify(opposite));
+    t.ok(opposite.tx < -2 && opposite.tx >= -3 && opposite.ty < -2 && opposite.ty >= -3, `${at}: project card ${i} follows the cursor to the opposite corner`, JSON.stringify(opposite));
     await page.moveMouse(5, 450);
     const back = await page.waitFor((s) => getComputedStyle(document.querySelector(s)).transform === 'none', { args: [hook], timeout: 1500 });
     t.ok(back, `${at}: project card ${i} springs back flat on leave`);

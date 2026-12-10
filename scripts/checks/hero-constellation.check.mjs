@@ -10,6 +10,9 @@
  *   the canvas. The cursor repels nearby particles and parallaxes the canvas by at most 7px.
  * - Entrance: once the fonts are loaded, the H1 is split into masked lines that rise one after
  *   another; the status line and the CTAs follow; SplitText is reverted at the end.
+ * - Role scramble: after the headline's entrance has fully settled, the first role on the status line
+ *   resolves out of a mono character scramble within 700ms, once, ending on its own text, and the
+ *   typewriter only starts after it; under reduced motion it never runs.
  * - Typewriter: cycles content.profile.roles after the status text with a blinking mono block
  *   cursor, without changing the status line's size; screen readers get the full list once.
  * - Under prefers-reduced-motion and without JS: no canvas, the static diagram with its edges,
@@ -37,6 +40,9 @@ const TRACE = `(() => {
           return line ? new DOMMatrix(getComputedStyle(line).transform).f / line.getBoundingClientRect().height : null;
         }),
         h1: Number(getComputedStyle(h1).opacity),
+        role: hero.querySelector('[data-typewriter-text]').textContent,
+        scramble: hero.querySelector('[data-typewriter]').dataset.scramble || null,
+        typing: hero.querySelector('[data-typewriter]').classList.contains('is-typing'),
         status: opacity('.hero-status'),
         ctas: opacity('.hero-ctas'),
       });
@@ -247,6 +253,21 @@ async function checkEntrance(t, browser, url, route) {
     t.ok(statusAt > firstMove && ctasAt >= statusAt, `${at}: status line and CTAs follow the headline`, JSON.stringify({ firstMove, statusAt, ctasAt }));
     t.note(`${at}: lines settle at ${settledAt.map(Math.round).join('/')}ms, status from ${Math.round(statusAt)}ms, CTAs from ${Math.round(ctasAt)}ms`);
   }
+  // Role scramble: strictly after the headline settles, within 700ms, then the typewriter.
+  const lastSettle = split.length ? Math.max(...split[0].lines.map((_, i) => split.find((f) => f.lines[i] < 0.02)?.t ?? Infinity)) : Infinity;
+  const headlineDone = trace.find((f) => f.t > lastSettle && f.lines.length === 0)?.t ?? Infinity;
+  const running = trace.filter((f) => f.scramble === 'running');
+  t.ok(running.length > 0, `${at}: the first role scrambles`, `${running.length} frames`);
+  if (running.length) {
+    const from = running[0].t;
+    const to = trace.find((f) => f.scramble === 'done')?.t ?? Infinity;
+    t.ok(from >= headlineDone, `${at}: the role scramble starts only after the headline's line rise has finished`, JSON.stringify({ headlineDone, from }));
+    t.ok(to - from <= 700 + 50, `${at}: the role settles within 700ms`, `${Math.round(to - from)}ms`);
+    t.ok(running.some((f) => f.role !== profile.roles[0]) && running.every((f) => f.role.length === profile.roles[0].length), `${at}: the role shows scrambled glyphs at its own length`);
+    t.eq(trace.find((f) => f.scramble === 'done')?.role, profile.roles[0], `${at}: the scramble ends on the first role`);
+    t.ok(running.every((f) => !f.typing), `${at}: the typewriter waits for the scramble`);
+    t.note(`${at}: role scramble ${Math.round(from)}–${Math.round(to)}ms, after the headline at ${Math.round(headlineDone)}ms`);
+  }
   const end = await page.eval(() => {
     const hero = document.getElementById('top');
     const h1 = hero.querySelector('h1');
@@ -258,6 +279,36 @@ async function checkEntrance(t, browser, url, route) {
   });
   t.eq([end.children, normalize(end.text)], [0, normalize(profile.headline)], `${at}: the split is reverted to plain text`);
   t.ok(end.styles.every(([o, tr]) => o === '1' && tr === 'none'), `${at}: copy ends visible and untransformed`, JSON.stringify(end.styles));
+  t.eq(page.errors, [], `${at}: no page errors`);
+  await page.close();
+}
+
+/** Phones: the headline settles on CSS; the role scramble must start only once that animation ended. */
+async function checkPhoneScramble(t, browser, url, route) {
+  const at = `${route.path} @390 role scramble`;
+  const page = await browser.newPage({ width: 390, height: 844 });
+  await page.reducedMotion(false);
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      window.__phone = { headlineDone: null, from: null, to: null };
+      const start = performance.now();
+      const tick = () => {
+        const h1 = document.querySelector('#top h1');
+        const role = document.querySelector('[data-typewriter]');
+        const now = performance.now() - start;
+        if (h1 && window.__phone.headlineDone === null && document.body.classList.contains('hero-ready') && h1.getAnimations().length === 0 && now > 50) window.__phone.headlineDone = now;
+        if (role && role.dataset.scramble === 'running' && window.__phone.from === null) window.__phone.from = now;
+        if (role && role.dataset.scramble === 'done' && window.__phone.to === null) window.__phone.to = now;
+        if (now < 3500) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })();`,
+  });
+  await page.goto(url);
+  await sleep(3600);
+  const p = await page.eval(() => window.__phone);
+  t.ok(p.from !== null && p.headlineDone !== null && p.from >= p.headlineDone, `${at}: starts only after the headline's CSS entrance ends`, JSON.stringify(p));
+  t.ok(p.to !== null && p.to - p.from <= 750, `${at}: settles within 700ms`, JSON.stringify(p));
   t.eq(page.errors, [], `${at}: no page errors`);
   await page.close();
 }
@@ -322,11 +373,13 @@ async function checkReducedMotion(t, browser, url, route) {
     text: document.querySelector('[data-typewriter-text]').textContent,
     cursor: getComputedStyle(document.querySelector('.hero-caret')).animationName,
     h1Children: document.querySelector('#top h1').children.length,
+    scramble: document.querySelector('[data-typewriter]').dataset.scramble ?? null,
   }));
   t.eq(s.canvas, 0, `${at}: no constellation canvas`);
   t.ok(s.edges.length > 0 && s.edges.every((o) => o === '1'), `${at}: the static diagram keeps its edges`);
   t.eq([s.text, s.cursor], [route.content.profile.roles[0], 'none'], `${at}: first role, steady cursor`);
   t.eq(s.h1Children, 0, `${at}: the H1 is never split`);
+  t.eq(s.scramble, null, `${at}: the role never scrambles`);
   t.eq(page.errors, [], `${at}: no page errors`);
   await page.close();
 }
@@ -367,6 +420,7 @@ export default {
       const url = baseUrl + route.path;
       await checkConstellation(t, browser, url, route);
       await checkEntrance(t, browser, url, route);
+      await checkPhoneScramble(t, browser, url, route);
       await checkTypewriter(t, browser, url, route);
       await checkReducedMotion(t, browser, url, route);
       await checkNoJs(t, browser, url, route);

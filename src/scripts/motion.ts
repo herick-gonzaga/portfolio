@@ -3,8 +3,8 @@
  *
  * - Lenis smooth scrolling (wheel only; touch stays native), driven by GSAP's ticker and feeding
  *   ScrollTrigger on every scroll. Not loaded at all on touch-only devices.
- * - Scroll reveal: every [data-reveal] element fades in and rises 24px the first time it enters
- *   the viewport. `data-reveal-delay="120"` adds a delay in ms. [data-reveal] elements inside a
+ * - Scroll reveal: every [data-reveal] element fades in and rises 16px over 500ms
+ *   (cubic-bezier(0.22, 1, 0.36, 1)) the first time 15% of it is in the viewport. `data-reveal-delay="120"` adds a delay in ms. [data-reveal] elements inside a
  *   [data-reveal-group] container that enter together are staggered.
  * - A 2px cobalt scroll-progress bar fixed at the top of the page.
  *
@@ -30,11 +30,31 @@ import { fontsReady } from './fonts';
 let gsap: typeof GSAP;
 let ScrollTrigger: typeof ScrollTriggerType;
 
-const REVEAL_OFFSET_Y = 24;
-const REVEAL_DURATION = 0.7;
+const REVEAL_OFFSET_Y = 16;
+const REVEAL_DURATION = 0.5;
 const REVEAL_STAGGER = 0.08;
-/** An element reveals once its top passes 88% of the viewport height. */
-const REVEAL_START = 'top 88%';
+/** An element reveals once 15% of its height is above the bottom of the viewport. */
+const REVEAL_START = '15% bottom';
+
+/**
+ * cubic-bezier(0.22, 1, 0.36, 1) as a GSAP ease (GSAP core has no cubic-bezier parser): solve the
+ * curve's x(s) = t for s with Newton's method, then return y(s).
+ */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const coord = (s: number, a: number, b: number) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  const slope = (s: number, a: number, b: number) => 3 * a * (1 - s) ** 2 + 6 * (b - a) * s * (1 - s) + 3 * (1 - b) * s * s;
+  return (t: number) => {
+    if (t <= 0 || t >= 1) return t;
+    let s = t;
+    for (let i = 0; i < 8; i++) {
+      const d = slope(s, x1, x2);
+      if (Math.abs(d) < 1e-6) break;
+      s -= (coord(s, x1, x2) - t) / d;
+    }
+    return coord(Math.min(1, Math.max(0, s)), y1, y2);
+  };
+}
+const REVEAL_EASE = cubicBezier(0.22, 1, 0.36, 1);
 
 const PENDING = 'reveal-pending';
 const ACTIVE = 'reveal-active';
@@ -66,7 +86,7 @@ function reveal(batch: Element[]) {
       opacity: 1,
       y: 0,
       duration: REVEAL_DURATION,
-      ease: 'power3.out',
+      ease: REVEAL_EASE,
       stagger: (index, target) => index * REVEAL_STAGGER + delayOf(target),
       onStart: () => batch.forEach((el) => el.classList.remove(PENDING)),
       onComplete: () => {
@@ -79,9 +99,9 @@ function reveal(batch: Element[]) {
 
 function initReveal() {
   const elements = gsap.utils.toArray<HTMLElement>('[data-reveal]');
-  // Anything that already starts above the trigger line (on screen, or scrolled past after a
-  // reload or a #hash link) stays as rendered.
-  const line = window.innerHeight * 0.88;
+  // Anything with any part on screen (or scrolled past after a reload, a #hash link or a
+  // language switch) stays as rendered; only elements wholly below the fold wait.
+  const line = window.innerHeight;
   const pending = elements.filter((el) => el.getBoundingClientRect().top > line);
   pending.forEach((el) => el.classList.add(PENDING));
 

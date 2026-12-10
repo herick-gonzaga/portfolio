@@ -23,7 +23,7 @@
  */
 import { perFrame } from './frame';
 
-const MAX_TILT = 6;
+const MAX_TILT = 3;
 const MAGNET_RADIUS = 80;
 const MAGNET_MAX = 8;
 /** Fraction of the cursor's offset from the button centre that the button follows. */
