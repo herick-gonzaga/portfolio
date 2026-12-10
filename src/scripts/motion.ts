@@ -7,6 +7,9 @@
  *   (cubic-bezier(0.22, 1, 0.36, 1)) the first time 15% of it is in the viewport. `data-reveal-delay="120"` adds a delay in ms. [data-reveal] elements inside a
  *   [data-reveal-group] container that enter together are staggered.
  * - A 2px cobalt scroll-progress bar fixed at the top of the page.
+ * - The scroll story (src/scripts/story.ts): seams between dark and light sections, varied section
+ *   entrances, the kicker odometers. It runs before the reveal is set up and claims the elements it
+ *   animates itself, so the default fade and rise skips them.
  *
  * Progressive enhancement: the markup is always in its final state. Only this script hides an
  * element (the .reveal-pending class), and only one that is still below the fold, so nothing
@@ -26,6 +29,7 @@ import type Lenis from 'lenis';
 import type { gsap as GSAP } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerType } from 'gsap/ScrollTrigger';
 import { fontsReady } from './fonts';
+import type { initStory as InitStory } from './story';
 
 let gsap: typeof GSAP;
 let ScrollTrigger: typeof ScrollTriggerType;
@@ -97,8 +101,8 @@ function reveal(batch: Element[]) {
   );
 }
 
-function initReveal() {
-  const elements = gsap.utils.toArray<HTMLElement>('[data-reveal]');
+function initReveal(claimed: Set<Element>) {
+  const elements = gsap.utils.toArray<HTMLElement>('[data-reveal]').filter((el) => !claimed.has(el));
   // Anything with any part on screen (or scrolled past after a reload, a #hash link or a
   // language switch) stays as rendered; only elements wholly below the fold wait.
   const line = window.innerHeight;
@@ -158,14 +162,23 @@ if (!reducedMotion) {
   // The chunks download in parallel with the font wait (capped at 1s from page start). Smooth
   // scrolling starts as soon as they arrive; reveals wait for the fonts as well.
   const fonts = fontsReady();
-  void Promise.all([wheel ? import('lenis') : null, import('gsap'), import('gsap/ScrollTrigger')]).then(
-    ([lenisModule, gsapModule, scrollTriggerModule]) => {
+  void Promise.all([
+    wheel ? import('lenis') : null,
+    import('gsap'),
+    import('gsap/ScrollTrigger'),
+    import('gsap/SplitText'),
+    import('./story'),
+  ]).then(
+    ([lenisModule, gsapModule, scrollTriggerModule, splitTextModule, storyModule]) => {
       gsap = gsapModule.gsap;
       ScrollTrigger = scrollTriggerModule.ScrollTrigger;
-      gsap.registerPlugin(ScrollTrigger);
+      const SplitText = splitTextModule.SplitText;
+      const initStory: typeof InitStory = storyModule.initStory;
+      gsap.registerPlugin(ScrollTrigger, SplitText);
       if (lenisModule) initSmoothScroll(lenisModule.default);
       return fonts.then(() => {
-        initReveal();
+        const claimed = initStory({ gsap, ScrollTrigger, SplitText, smooth: wheel, ease: REVEAL_EASE });
+        initReveal(claimed);
         initProgressBar();
         refreshOnHeightChange();
         document.documentElement.dataset.motion = 'ready';

@@ -2,6 +2,10 @@
 /**
  * About: two paragraphs (7fr) beside a fact-sheet card (5fr); single column below 900px.
  * Fact rows are a 120px label + value grid from 600px up, label above value below 600px.
+ *
+ * Entrance (src/scripts/story.ts, motion allowed): the card fades in, each row divider draws left to
+ * right (.fact-rule, laid over the row's own 1px border while it runs), then the labels and values
+ * appear. Without JS or under reduced motion the rows render with their plain borders.
  */
 import Card from './ui/Card.astro';
 import Section from './ui/Section.astro';
@@ -16,19 +20,20 @@ const content = getContent(locale);
 const header = content.sections.about;
 ---
 
-<Section id="about" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro}>
+<Section id="about" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} enter="lines">
   <div class="grid items-start gap-12 md:grid-cols-[7fr_5fr] md:gap-gutter">
     <div class="max-w-[60ch] space-y-6 text-[18px] leading-[1.6] text-text-2">
       {content.profile.about.map((paragraph) => <p>{paragraph}</p>)}
     </div>
 
-    <Card padding="list" reveal>
+    <Card padding="list" reveal class="facts" enter="rules">
       <dl>
         {
           content.profile.facts.map(({ label, value }) => (
-            <div class="grid gap-1 border-b border-line py-5 last:border-b-0 sm:grid-cols-[120px_1fr] sm:gap-4">
+            <div class="fact-row relative grid gap-1 border-b border-line py-5 last:border-b-0 sm:grid-cols-[120px_1fr] sm:gap-4">
               <dt class="text-[15px] text-muted">{label}</dt>
               <dd class="text-[15px] font-medium text-text">{value}</dd>
+              <span class="fact-rule" aria-hidden="true" />
             </div>
           ))
         }
@@ -36,3 +41,28 @@ const header = content.sections.about;
     </Card>
   </div>
 </Section>
+
+<style>
+  /* Drawn over the row's own bottom border (in the border area), only while the entrance runs. */
+  .fact-rule {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 1px;
+    background-color: var(--color-line);
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    :global(.facts-armed) .fact-row {
+      border-bottom-color: transparent;
+    }
+
+    :global(.facts-armed) .fact-row:not(:last-child) .fact-rule {
+      display: block;
+    }
+  }
+</style>

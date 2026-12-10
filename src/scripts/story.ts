@@ -1,0 +1,418 @@
+/**
+ * Scroll story, set up by src/scripts/motion.ts once GSAP, ScrollTrigger and the fonts are ready
+ * (motion allowed only; under prefers-reduced-motion this module is never loaded).
+ *
+ * - Section seams: where a dark section meets a light one (data-tone on every <main> section), the
+ *   incoming section is a sheet with 28px rounded top corners that rises over the outgoing one,
+ *   scrubbed by the scroll from the moment its top enters the viewport until it reaches the top.
+ *   Meanwhile the outgoing section scales to 0.97 and dims (an overlay fading to 50%). With a wheel
+ *   (Lenis running) the outgoing section also holds still under the sheet: a translateY equal to the
+ *   distance scrolled, so it reads as pinned without position: fixed or a pin spacer. Touch devices
+ *   keep native scrolling: no hold, only the scale and dim, and the corners are filled in the
+ *   outgoing colour (nothing slides under them). Every section gets a z-index in page order so a
+ *   later section always paints over an earlier one. A seam never starts before the previous one
+ *   has finished (a section shorter than the viewport is first covered, then held), and a section
+ *   whose seam is complete is hidden (visibility), since the next one covers it entirely.
+ * - Header entrances (data-enter on the Section header, see Section.astro): "lines" (the H2 rises
+ *   line by line from behind a mask, SplitText, reverted afterwards), "slide" (from the left) and
+ *   "fade" (slow, with a slight scale). "rise" stays with the default scroll reveal.
+ * - Odometer: the kicker digits (Kicker.astro) roll one full turn and land as the header enters.
+ * - About facts (data-enter="rules"): the card fades in, the row dividers draw left to right, then
+ *   the labels and values appear.
+ * - Skills: the stepper connector draws down with the scroll and each node lights as the line reaches
+ *   it (below 1200px); on the ring the quarter arcs draw in turn and light each node (1200px up).
+ * - Impact: the metrics have no fade (their counters are the entrance, src/scripts/interactions.ts);
+ *   the ledger rows slide in from the left, staggered.
+ *
+ * Same progressive-enhancement rule as the scroll reveal: only elements wholly below the fold are
+ * hidden (with the shared .reveal-pending class), so nothing on screen disappears and nothing stays
+ * hidden without JS. Only transform and opacity animate; layout never moves. Every element this
+ * module animates is returned to motion.ts so the default reveal leaves it alone.
+ *
+ * Switching reduced motion on mid-visit reverts all of it (gsap.matchMedia): seams, glows and
+ * arcs are removed and every hidden element shows in its final state.
+ */
+import type { gsap as GSAP } from 'gsap';
+import type { ScrollTrigger as ScrollTriggerType } from 'gsap/ScrollTrigger';
+import type { SplitText as SplitTextType } from 'gsap/SplitText';
+
+export interface StoryContext {
+  gsap: typeof GSAP;
+  ScrollTrigger: typeof ScrollTriggerType;
+  SplitText: typeof SplitTextType;
+  /** Lenis smooths the wheel: seams may hold the outgoing section in place. */
+  smooth: boolean;
+  /** cubic-bezier(0.22, 1, 0.36, 1), shared with the scroll reveal. */
+  ease: (t: number) => number;
+}
+
+/** Scale and dim reached by the outgoing section when the incoming one covers the viewport. */
+export const SEAM_SCALE = 0.97;
+export const SEAM_DIM = 0.5;
+/** An element enters once 15% of it is above the bottom of the viewport (as the scroll reveal). */
+const ENTER = '15% bottom';
+/** Skills stepper and Journey-style tip: the line draws to this point of the viewport. */
+const DRAW_TIP = 70;
+
+const PENDING = 'reveal-pending';
+const ACTIVE = 'reveal-active';
+
+type Cleanup = () => void;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+/** Layout top in document px (offsetTop chain: transforms, such as a held section's, never count). */
+const docTop = (el: HTMLElement) => {
+  let top = 0;
+  for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) top += node.offsetTop;
+  return top;
+};
+const below = (el: Element) => el.getBoundingClientRect().top > window.innerHeight;
+
+export function initStory(ctx: StoryContext): Set<Element> {
+  const claimed = new Set<Element>();
+  const { gsap } = ctx;
+  const mm = gsap.matchMedia();
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
+    const cleanups: Cleanup[] = [
+      initSeams(ctx),
+      ...initHeaders(ctx, claimed),
+      initFacts(ctx, claimed),
+      initImpact(ctx, claimed),
+    ];
+    const sub = gsap.matchMedia();
+    sub.add('(max-width: 1199.98px)', () => initStepper(ctx, claimed));
+    sub.add('(min-width: 1200px)', () => initRing(ctx));
+    return () => {
+      sub.revert();
+      cleanups.forEach((fn) => fn());
+      // Anything still waiting for its entrance shows in its final state.
+      document.querySelectorAll(`.${PENDING}, .${ACTIVE}`).forEach((el) => el.classList.remove(PENDING, ACTIVE));
+    };
+  });
+  return claimed;
+}
+
+/* ---------- Helpers ---------- */
+
+/** Hides `els` until their entrance (only call for elements wholly below the fold). */
+function hold(els: Element[]) {
+  els.forEach((el) => el.classList.add(PENDING));
+}
+
+/** Marks `els` as animating: visible, transitions off (so CSS never smooths GSAP's transforms). */
+function start(els: Element[]) {
+  els.forEach((el) => {
+    el.classList.add(ACTIVE);
+    el.classList.remove(PENDING);
+  });
+}
+
+function finish(gsap: typeof GSAP, els: Element[]) {
+  gsap.set(els, { clearProps: 'opacity,transform,visibility' });
+  els.forEach((el) => el.classList.remove(ACTIVE));
+}
+
+/* ---------- Section seams ---------- */
+
+function initSeams({ ScrollTrigger, smooth }: StoryContext): Cleanup {
+  const sections = [...document.querySelectorAll<HTMLElement>('main > section[data-tone]')];
+  const triggers: ScrollTriggerType[] = [];
+  const added: HTMLElement[] = [];
+  sections.forEach((section, i) => {
+    section.classList.add('seam-layer');
+    section.style.zIndex = String(i + 1);
+  });
+  document.documentElement.toggleAttribute('data-seams', true);
+
+  /** The previous seam, when its incoming section is this seam's outgoing one. */
+  let previous: { incoming: HTMLElement; trigger: ScrollTriggerType } | null = null;
+  for (let i = 1; i < sections.length; i++) {
+    const out = sections[i - 1];
+    const incoming = sections[i];
+    if (out.dataset.tone === incoming.dataset.tone) continue;
+    const chained = previous?.incoming === out ? previous.trigger : null;
+    incoming.classList.add('seam-in');
+    out.classList.add('seam-out');
+    if (!smooth && out.dataset.tone === 'dark') {
+      const corners = document.createElement('div');
+      corners.className = 'seam-corners';
+      corners.setAttribute('aria-hidden', 'true');
+      incoming.prepend(corners);
+      added.push(corners);
+    }
+    const shade = document.createElement('div');
+    shade.className = 'seam-shade';
+    shade.setAttribute('aria-hidden', 'true');
+    out.append(shade);
+    added.push(shade);
+
+    let distance = 0;
+    const apply = (p: number) => {
+      out.dataset.seam = p.toFixed(3);
+      out.style.visibility = p >= 1 ? 'hidden' : '';
+      if (p <= 0) {
+        out.style.transform = '';
+        shade.style.opacity = '0';
+        return;
+      }
+      const y = smooth ? p * distance : 0;
+      out.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${(1 - (1 - SEAM_SCALE) * p).toFixed(4)})`;
+      shade.style.opacity = (SEAM_DIM * p).toFixed(3);
+    };
+    const trigger = ScrollTrigger.create({
+      trigger: incoming,
+      // From the incoming top entering the viewport (never before the page top, never before the
+      // previous seam has finished) to the incoming top reaching the top of the viewport.
+      start: () => Math.max(0, docTop(incoming) - window.innerHeight, chained ? chained.end : 0),
+      end: () => docTop(incoming),
+      onUpdate: (self) => apply(self.progress),
+      onRefresh: (self) => {
+        distance = self.end - self.start;
+        // Scale around the middle of what is on screen while it is held: the bottom viewport-height.
+        const visible = Math.min(out.offsetHeight, window.innerHeight);
+        out.style.transformOrigin = smooth ? `50% ${out.offsetHeight - visible / 2}px` : '50% 100%';
+        apply(self.progress);
+      },
+    });
+    triggers.push(trigger);
+    previous = { incoming, trigger };
+  }
+
+  return () => {
+    triggers.forEach((st) => st.kill());
+    added.forEach((el) => el.remove());
+    sections.forEach((section) => {
+      section.classList.remove('seam-layer', 'seam-in', 'seam-out');
+      section.style.zIndex = '';
+      section.style.transform = '';
+      section.style.transformOrigin = '';
+      section.style.visibility = '';
+      delete section.dataset.seam;
+    });
+    document.documentElement.removeAttribute('data-seams');
+  };
+}
+
+/* ---------- Header entrances and odometer ---------- */
+
+/** Arms the kicker's odometer (shows its column); the returned function rolls it once. */
+function armOdometer(kicker: HTMLElement | null) {
+  if (!kicker || !kicker.hasAttribute('data-odometer')) return () => {};
+  kicker.classList.add('odo-armed');
+  return () => {
+    kicker.classList.add('odo-run');
+    // The last digit turns longest (1250ms, Kicker.astro); then the plain text takes over.
+    window.setTimeout(() => kicker.classList.remove('odo-armed', 'odo-run'), 1300);
+  };
+}
+
+function initHeaders({ gsap, ScrollTrigger, SplitText, ease }: StoryContext, claimed: Set<Element>): Cleanup[] {
+  const cleanups: Cleanup[] = [];
+  const headers = [...document.querySelectorAll<HTMLElement>('main header[data-enter]')];
+  // The Contact heading block is not a Section header but rolls its kicker the same way.
+  const contactKicker = document.querySelector<HTMLElement>('#contact [data-odometer]');
+
+  for (const header of headers) {
+    const kind = header.dataset.enter ?? 'rise';
+    const kicker = header.querySelector<HTMLElement>('[data-odometer]');
+    if (kind !== 'rise') claimed.add(header);
+    if (!below(header)) continue;
+    const roll = armOdometer(kicker);
+    const children = [...header.children];
+    const h2 = header.querySelector('h2');
+
+    if (kind === 'rise') {
+      // The default reveal moves the header; the odometer rolls as it enters.
+      const st = ScrollTrigger.create({ trigger: header, start: ENTER, once: true, onEnter: roll });
+      cleanups.push(() => st.kill());
+      continue;
+    }
+
+    const targets = kind === 'fade' ? [header] : children;
+    hold(targets);
+    const st = ScrollTrigger.create({
+      trigger: header,
+      start: ENTER,
+      once: true,
+      onEnter: () => {
+        roll();
+        if (kind === 'lines' && h2) {
+          const split = SplitText.create(h2, { type: 'lines', mask: 'lines', aria: 'auto' });
+          gsap.set(split.masks, { paddingBottom: '0.12em', marginBottom: '-0.12em' });
+          gsap.set(split.lines, { yPercent: 115 });
+          start(children);
+          const rest = children.filter((el) => el !== h2);
+          gsap
+            .timeline({
+              onComplete: () => {
+                split.revert();
+                finish(gsap, children);
+              },
+            })
+            .fromTo(rest, { opacity: 0 }, { opacity: 1, duration: 0.5, ease: 'power1.out' }, 0)
+            .to(split.lines, { yPercent: 0, duration: 0.95, ease: 'power4.out', stagger: 0.12 }, 0.05);
+        } else if (kind === 'slide') {
+          start(children);
+          gsap.fromTo(
+            children,
+            { opacity: 0, x: -32 },
+            { opacity: 1, x: 0, duration: 0.75, ease, stagger: 0.09, onComplete: () => finish(gsap, children) },
+          );
+        } else {
+          start([header]);
+          gsap.fromTo(
+            header,
+            { opacity: 0, scale: 0.985, transformOrigin: '0% 50%' },
+            { opacity: 1, scale: 1, duration: 1.1, ease: 'power2.out', onComplete: () => finish(gsap, [header]) },
+          );
+        }
+      },
+    });
+    cleanups.push(() => st.kill());
+  }
+
+  if (contactKicker && below(contactKicker)) {
+    const roll = armOdometer(contactKicker);
+    const st = ScrollTrigger.create({ trigger: contactKicker, start: ENTER, once: true, onEnter: roll });
+    cleanups.push(() => st.kill());
+  }
+
+  cleanups.push(() => document.querySelectorAll('.odo-armed').forEach((el) => el.classList.remove('odo-armed', 'odo-run')));
+  return cleanups;
+}
+
+/* ---------- About: fact rules ---------- */
+
+function initFacts({ gsap, ScrollTrigger, ease }: StoryContext, claimed: Set<Element>): Cleanup {
+  const card = document.querySelector<HTMLElement>('#about [data-enter="rules"]');
+  if (!card) return () => {};
+  claimed.add(card);
+  if (!below(card)) return () => {};
+  const rows = [...card.querySelectorAll<HTMLElement>('.fact-row')];
+  const rules = rows.slice(0, -1).map((row) => row.querySelector<HTMLElement>('.fact-rule')!);
+  const cells = rows.flatMap((row) => [...row.querySelectorAll<HTMLElement>('dt, dd')]);
+  hold([card, ...cells]);
+
+  const st = ScrollTrigger.create({
+    trigger: card,
+    start: ENTER,
+    once: true,
+    onEnter: () => {
+      card.classList.add('facts-armed');
+      gsap.set(rules, { scaleX: 0 });
+      start([card]);
+      gsap
+        .timeline({
+          onComplete: () => {
+            card.classList.remove('facts-armed');
+            gsap.set(rules, { clearProps: 'transform' });
+            finish(gsap, [card, ...cells]);
+          },
+        })
+        .fromTo(card, { opacity: 0 }, { opacity: 1, duration: 0.4, ease: 'power1.out' }, 0)
+        .to(rules, { scaleX: 1, duration: 0.6, ease, stagger: 0.1 }, 0.15)
+        .add(() => start(cells), 0.45)
+        .fromTo(cells, { opacity: 0, x: 10 }, { opacity: 1, x: 0, duration: 0.5, ease, stagger: 0.05 }, 0.45);
+    },
+  });
+  return () => {
+    st.kill();
+    card.classList.remove('facts-armed');
+  };
+}
+
+/* ---------- Skills: stepper connector and ring arcs ---------- */
+
+function initStepper({ gsap, ScrollTrigger }: StoryContext, claimed: Set<Element>): Cleanup {
+  const loop = document.querySelector<HTMLElement>('[data-loop]');
+  const steps = loop ? [...loop.querySelectorAll<HTMLElement>('[data-loop-step]')] : [];
+  if (!loop || steps.length < 2) return () => {};
+  const stepper = loop.querySelector('[data-loop-steps]');
+  if (stepper) claimed.add(stepper);
+  loop.toggleAttribute('data-story-drawn', true);
+  const nodes = steps.map((step) => step.querySelector<HTMLElement>('.loop-step-node')!);
+  const triggers: ScrollTriggerType[] = [];
+
+  // Each node lights once the line's tip (DRAW_TIP% down the viewport) reaches its centre.
+  for (const node of nodes) {
+    triggers.push(
+      ScrollTrigger.create({
+        trigger: node,
+        start: `center ${DRAW_TIP}%`,
+        end: 'max',
+        toggleClass: { targets: node, className: 'is-lit' },
+      }),
+    );
+  }
+  // Each connector runs from its node's centre to the next one's; it fills as the tip crosses it.
+  for (const step of steps.slice(0, -1)) {
+    const line = step.querySelector<HTMLElement>('.loop-step-line')!;
+    const fill = line.querySelector<HTMLElement>('[data-loop-fill]')!;
+    const tween = gsap.fromTo(
+      fill,
+      { scaleY: 0 },
+      { scaleY: 1, ease: 'none', scrollTrigger: { trigger: line, start: `top ${DRAW_TIP}%`, end: `bottom ${DRAW_TIP}%`, scrub: true } },
+    );
+    triggers.push(tween.scrollTrigger!);
+  }
+
+  return () => {
+    triggers.forEach((st) => st.kill());
+    loop.removeAttribute('data-story-drawn');
+    nodes.forEach((node) => node.classList.remove('is-lit'));
+    gsap.set(loop.querySelectorAll('[data-loop-fill]'), { clearProps: 'transform' });
+  };
+}
+
+function initRing({ ScrollTrigger }: StoryContext): Cleanup {
+  const ring = document.querySelector<HTMLElement>('[data-loop-ring]');
+  const quarters = ring ? [...ring.querySelectorAll<SVGPathElement>('[data-loop-quarter]')] : [];
+  const tabs = ring ? [...ring.querySelectorAll<HTMLElement>('[data-loop-tab]')] : [];
+  if (!ring || quarters.length !== 4 || tabs.length !== 4) return () => {};
+
+  const apply = (p: number) => {
+    const turns = p * 4;
+    quarters.forEach((q, i) => (q.style.opacity = clamp01(turns - i).toFixed(3)));
+    // The first node lights as the drawing starts; every other one as its arc arrives.
+    tabs.forEach((tab, i) => tab.classList.toggle('is-lit', i === 0 ? p > 0 : turns >= i));
+    ring.dataset.ringDrawn = p.toFixed(3);
+  };
+  const st = ScrollTrigger.create({
+    trigger: ring,
+    start: 'top 80%',
+    end: 'bottom 55%',
+    onUpdate: (self) => apply(self.progress),
+    onRefresh: (self) => apply(self.progress),
+  });
+  return () => {
+    st.kill();
+    quarters.forEach((q) => (q.style.opacity = ''));
+    tabs.forEach((tab) => tab.classList.remove('is-lit'));
+    delete ring.dataset.ringDrawn;
+  };
+}
+
+/* ---------- Impact: metrics and ledger rows ---------- */
+
+function initImpact({ gsap, ScrollTrigger, ease }: StoryContext, claimed: Set<Element>): Cleanup {
+  // The counters are the metrics' entrance (interactions.ts starts each at 70% of the viewport).
+  document.querySelectorAll('#impact .metric').forEach((el) => claimed.add(el));
+  const rows = [...document.querySelectorAll<HTMLElement>('#impact [data-ledger-row]')];
+  rows.forEach((row) => claimed.add(row));
+  const pending = rows.filter(below);
+  if (pending.length === 0) return () => {};
+  hold(pending);
+  const triggers = ScrollTrigger.batch(pending, {
+    start: ENTER,
+    once: true,
+    onEnter: (batch) => {
+      start(batch);
+      gsap.fromTo(
+        batch,
+        { opacity: 0, x: -28 },
+        { opacity: 1, x: 0, duration: 0.7, ease, stagger: 0.08, onComplete: () => finish(gsap, batch) },
+      );
+    },
+  });
+  return () => triggers.forEach((st) => st.kill());
+}

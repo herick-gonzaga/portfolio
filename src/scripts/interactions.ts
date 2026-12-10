@@ -14,7 +14,9 @@
  *   the locale file. Values already on screen (or scrolled past) when the script starts stay as
  *   rendered. `data-countup-delay="180"` holds the start by that many ms (to stagger a row);
  *   `data-countup-decode` adds a decode: each digit flickers through random mono glyphs and settles
- *   left to right while the number counts. Motion allowed only.
+ *   left to right while the number counts. A value starts once it is 10% above the bottom of the
+ *   viewport; `data-countup-at="70"` waits until its top reaches 70% of the viewport height instead.
+ *   Motion allowed only.
  *
  * Nothing here is needed for first paint, so setup waits for an idle moment after load and never
  * reads layout: the count-up decides from its IntersectionObserver's first report. Pointer work is
@@ -228,25 +230,38 @@ function initCountUp() {
     return true;
   };
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const el = entry.target as HTMLElement;
-        if (unseen.delete(el)) {
-          // First report: on screen or scrolled past stays as rendered; below the fold waits at 0.
-          const below = entry.boundingClientRect.top >= window.innerHeight;
-          if (!below || !arm(el)) observer.unobserve(el);
-          continue;
+  /** One observer per start line (% of the viewport height from the top); 90 unless data-countup-at. */
+  const observers = new Map<number, IntersectionObserver>();
+  const lineOf = (el: HTMLElement) => {
+    const at = Number.parseFloat(el.dataset.countupAt ?? '');
+    return Number.isFinite(at) && at > 0 && at <= 100 ? at : 90;
+  };
+  const observerFor = (line: number) => {
+    let io = observers.get(line);
+    if (io) return io;
+    io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const el = entry.target as HTMLElement;
+          if (unseen.delete(el)) {
+            // First report: on screen or scrolled past stays as rendered; below the fold waits at 0.
+            const below = entry.boundingClientRect.top >= window.innerHeight;
+            if (!below || !arm(el)) io!.unobserve(el);
+            continue;
+          }
+          if (entry.isIntersecting && counters.has(el)) {
+            io!.unobserve(el);
+            run(el);
+          }
         }
-        if (entry.isIntersecting && counters.has(el)) {
-          observer.unobserve(el);
-          run(el);
-        }
-      }
-    },
-    { rootMargin: '0px 0px -10% 0px' },
-  );
-  items.forEach((el) => observer.observe(el));
+      },
+      { rootMargin: `0px 0px -${100 - line}% 0px` },
+    );
+    observers.set(line, io);
+    return io;
+  };
+  const observer = { unobserve: (el: HTMLElement) => observers.get(lineOf(el))?.unobserve(el) };
+  items.forEach((el) => observerFor(lineOf(el)).observe(el));
 
   const finishAll = () => [...counters.keys()].forEach(finish);
   reducedMotion.addEventListener('change', () => reducedMotion.matches && finishAll());

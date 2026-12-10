@@ -1,14 +1,125 @@
 ---
-/** Section kicker: mono 13px, cobalt on light surfaces, cobalt-soft on ink. Format "NN / Section name". */
+/**
+ * Section kicker: mono 13px, cobalt on light surfaces, cobalt-soft on ink. Format "NN / Section name".
+ *
+ * Pass the text as `text` (instead of the slot) to get the odometer: each leading digit renders in
+ * its own one-line box (.odo-digit, data-digit), so src/scripts/story.ts can roll a column of digits
+ * into place when the section enters. The text itself is unchanged ("02 / About" for textContent,
+ * selection and screen readers); the rolling column is a ::before pseudo-element, and the boxes
+ * have the line's exact height, so nothing moves without JS or under reduced motion.
+ */
 interface Props {
   tone?: 'light' | 'dark';
   id?: string;
   class?: string;
+  /** Kicker text; its leading digits become odometer digits. */
+  text?: string;
 }
 
-const { tone = 'light', id, class: className } = Astro.props;
+const { tone = 'light', id, class: className, text } = Astro.props;
+const match = text ? /^(\d+)([\s\S]*)$/.exec(text) : null;
+const digits = match ? [...match[1]] : [];
+const rest = match ? match[2] : text;
 ---
 
-<p id={id} class:list={['font-mono text-mono', tone === 'dark' ? 'text-cobalt-soft' : 'text-cobalt', className]}>
-  <slot />
+<p
+  id={id}
+  class:list={['font-mono text-mono', tone === 'dark' ? 'text-cobalt-soft' : 'text-cobalt', className]}
+  data-odometer={digits.length > 0 ? '' : undefined}
+>
+  {
+    text === undefined ? (
+      <slot />
+    ) : (
+      <>
+        {digits.map((d) => (
+          <span class="odo-digit" data-digit={d}>
+            <span class="odo-face">{d}</span>
+          </span>
+        ))}
+        {rest}
+      </>
+    )
+  }
 </p>
+
+<style>
+  /*
+   * One line tall (the kicker's 1.4 line height) and top-aligned, so the box sits exactly where the
+   * plain glyph would: wrapping the digit never moves the line.
+   */
+  .odo-digit {
+    position: relative;
+    display: inline-block;
+    height: 1.4em;
+    overflow: hidden;
+    vertical-align: top;
+  }
+
+  /*
+   * The odometer column, two turns of 0-9 one line apart. Hidden at rest; src/scripts/story.ts arms
+   * it (.odo-armed: the face hides and the column shows its own digit), then rolls it a full turn
+   * (.odo-run) and disarms it when it lands, on the same glyph.
+   */
+  .odo-digit::before {
+    content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+    position: absolute;
+    top: 0;
+    left: 0;
+    white-space: pre;
+    line-height: 1.4;
+    visibility: hidden;
+    transform: translateY(calc(var(--odo-digit) * -1.4em));
+  }
+
+  .odo-digit[data-digit='0'] {
+    --odo-digit: 0;
+  }
+  .odo-digit[data-digit='1'] {
+    --odo-digit: 1;
+  }
+  .odo-digit[data-digit='2'] {
+    --odo-digit: 2;
+  }
+  .odo-digit[data-digit='3'] {
+    --odo-digit: 3;
+  }
+  .odo-digit[data-digit='4'] {
+    --odo-digit: 4;
+  }
+  .odo-digit[data-digit='5'] {
+    --odo-digit: 5;
+  }
+  .odo-digit[data-digit='6'] {
+    --odo-digit: 6;
+  }
+  .odo-digit[data-digit='7'] {
+    --odo-digit: 7;
+  }
+  .odo-digit[data-digit='8'] {
+    --odo-digit: 8;
+  }
+  .odo-digit[data-digit='9'] {
+    --odo-digit: 9;
+  }
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    :global(.odo-armed) .odo-face {
+      opacity: 0;
+    }
+
+    :global(.odo-armed) .odo-digit::before {
+      visibility: visible;
+    }
+
+    /* One full turn, landing on the same digit; the last digit turns longest, like a meter. */
+    :global(.odo-run) .odo-digit::before {
+      transform: translateY(calc((var(--odo-digit) + 10) * -1.4em));
+      transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    :global(.odo-run) .odo-digit:last-child::before {
+      transition-duration: 1250ms;
+    }
+  }
+</style>

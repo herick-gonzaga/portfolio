@@ -27,7 +27,7 @@ const introParts =
     : [profile.intro.slice(0, nameAt), profile.intro.slice(nameAt + profile.name.length)];
 ---
 
-<section id="top" class="hero relative overflow-hidden bg-ink text-white">
+<section id="top" class="hero relative overflow-hidden bg-ink text-white" data-tone="dark">
   <!--
     Starts the CSS load sequence before first paint; without JS the hero renders in its final state.
     Skipped after a language switch (data-lang-switch, set in Base.astro): the copy is already on screen.

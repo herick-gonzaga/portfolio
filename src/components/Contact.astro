@@ -36,7 +36,7 @@ const details = [
 ];
 ---
 
-<section id="contact" aria-labelledby="contact-title" class="contact relative bg-ink text-white">
+<section id="contact" aria-labelledby="contact-title" class="contact relative bg-ink text-white" data-tone="dark">
   <div
     class="absolute inset-x-0 top-0 h-px bg-[linear-gradient(to_right,transparent,var(--color-cobalt),transparent)]"
     aria-hidden="true"
@@ -46,7 +46,7 @@ const details = [
   <div class="container">
     <div class="grid gap-12 md:grid-cols-2 md:items-end" data-reveal-group>
       <div class="min-w-0" data-reveal>
-        <Kicker id="contact-kicker" tone="dark">{sections.contact.kicker}</Kicker>
+        <Kicker id="contact-kicker" tone="dark" text={sections.contact.kicker} />
         <h2
           id="contact-title"
           class="mt-4 max-w-[16ch] text-[32px] leading-[1.1] font-semibold tracking-[-0.02em] text-white md:text-[48px]"

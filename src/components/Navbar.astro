@@ -192,10 +192,15 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 
   // Active section: the section covering most of the band between the navbar's bottom edge and
   // 40% of the viewport. Fine thresholds keep each section's share current while scrolling.
+  // A later section paints over an earlier one (the seams in src/scripts/story.ts hold a section
+  // in place under the next), so a section's share is the part of the band no later section covers.
+  // In normal flow sections never overlap and this is simply each one's height in the band.
   const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-section]'));
   const ids = [...new Set(links.map((a) => a.dataset.section!))];
   const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
-  const share = new Map<string, number>();
+  /** Each observed section's slice of the band, [top, bottom] in viewport px; null when outside. */
+  const slices = new Map<string, [number, number] | null>();
+  const order = (id: string) => (id === 'top' ? -1 : ids.indexOf(id));
 
   const setActive = (activeId: string | undefined) => {
     for (const link of links) {
@@ -207,13 +212,30 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        share.set(entry.target.id, entry.isIntersecting ? entry.intersectionRect.height : 0);
+        const r = entry.intersectionRect;
+        slices.set(entry.target.id, entry.isIntersecting && r.height > 0 ? [r.top, r.bottom] : null);
       }
+      const ordered = [...slices.entries()].sort(([a], [b]) => order(a) - order(b));
       let activeId: string | undefined;
       let best = 0;
-      for (const [id, height] of share) {
-        if (height > best) [activeId, best] = [id, height];
-      }
+      ordered.forEach(([id, slice], i) => {
+        if (!slice) return;
+        // Subtract what the later sections cover (their union), from the bottom of the list up.
+        const covers = ordered
+          .slice(i + 1)
+          .map(([, s]) => s)
+          .filter((s): s is [number, number] => s !== null)
+          .sort((a, b) => a[0] - b[0]);
+        let visible = 0;
+        let cursor = slice[0];
+        for (const [top, bottom] of covers) {
+          if (top > cursor) visible += Math.min(top, slice[1]) - cursor;
+          cursor = Math.max(cursor, bottom);
+          if (cursor >= slice[1]) break;
+        }
+        if (cursor < slice[1]) visible += slice[1] - cursor;
+        if (visible > best) [activeId, best] = [id, visible];
+      });
       setActive(activeId);
     },
     {
