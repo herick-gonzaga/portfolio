@@ -1,8 +1,9 @@
 /**
  * Projects section: copy matches the locale files (by tier), section surface and rhythm, header row,
- * row 1 (the two featured cards, MQ-Test then Meus Investimentos, in two equal columns from 1200px,
- * stacked below), row 2 (secondary then small cards: 3 columns from 1200px, 2 from 600px with a lone
- * last card spanning both, 1 below), card typography, equal-height cards per row, metrics grids and
+ * row 1 (the featured cards, Klick then Meus Investimentos: from 1200px Klick is the hero card, three of
+ * five columns against two, with a cobalt top accent and a 40px title from 900px; stacked below 1200px),
+ * row 2 (secondary then small cards: 3 columns from 1200px, 2 from 600px, 1 below, a lone last card
+ * spanning its row; MQ-Test is the first secondary card, with its period), card typography, equal-height cards per row, metrics grids and
  * real metric values, chips, overflow, the featured link note (text, style, aria-describedby), and
  * external links (target="_blank", rel="noopener noreferrer").
  * Links: a card with no links has no links row, no link points at the "#projects" placeholder,
@@ -14,12 +15,13 @@ import { checkLinkTargets } from './lib/links.mjs';
 const WIDTHS = [1440, 1392, 1200, 1199, 900, 600, 390];
 
 /** Featured cards in order, with their real metric values per locale (locale-specific thousands separator). */
-const FEATURED_SLUGS = ['mq-test', 'meus-investimentos'];
+const FEATURED_SLUGS = ['klick', 'meus-investimentos'];
 const FEATURED_VALUES = {
-  en: [['500+', '9,000+', '10+'], ['6', '4', 'R$ 0']],
-  pt: [['500+', '9.000+', '10+'], ['6', '4', 'R$ 0']],
-  es: [['500+', '9.000+', '10+'], ['6', '4', 'R$ 0']],
+  en: [['R$ 500', '3', '2'], ['6', '4', 'R$ 0']],
+  pt: [['R$ 500', '3', '2'], ['6', '4', 'R$ 0']],
+  es: [['R$ 500', '3', '2'], ['6', '4', 'R$ 0']],
 };
+const KLICK_LINKS = ['https://klicksolucoes.netlify.app/', 'https://instagram.com/klick.sites'];
 const LIVE_APP = 'https://day-trader-ruby.vercel.app';
 
 /** Cards in DOM order: the featured row, then row 2 (secondary cards, then small cards). */
@@ -33,8 +35,9 @@ function readTexts() {
     const lists = el.querySelectorAll('ul');
     return {
       kind: text(el.querySelector('p')),
+      period: text(el.querySelector('p + p')) || undefined,
       name: text(el.querySelector('h3')),
-      description: text(el.querySelector('h3 + p')),
+      description: text(el.querySelector('[data-description]')),
       stack: chips(lists[0]),
       links: lists[1] ? links(lists[1]) : [],
       hasLinksRow: Boolean(lists[1]),
@@ -54,7 +57,8 @@ function readTexts() {
         kind: text(featured.querySelector('span')),
         period: text(featured.querySelector('span + p')) || undefined,
         name: text(featured.querySelector('h3')),
-        description: text(featured.querySelector('h3 + p')),
+        role: text(featured.querySelector('h3 + p:not([data-description])')) || undefined,
+        description: text(featured.querySelector('[data-description]')),
         metrics: [...featured.querySelectorAll('dl > div')].map((m) => ({ value: text(m.querySelector('dd .sr-only')), label: text(m.querySelector('dt')) })),
         stack: chips(featured.querySelector('dl + ul')),
         links: featuredLinks ? links(featuredLinks) : [],
@@ -98,7 +102,7 @@ function measureLayout(secondaryCount) {
     const topRow = featured.firstElementChild;
     const kindChip = topRow.querySelector('span');
     const period = topRow.querySelector('p');
-    const description = featured.querySelector('h3 + p');
+    const description = featured.querySelector('[data-description]');
     // 60ch in the description's own font, measured with a probe element.
     const probe = document.createElement('span');
     probe.style.cssText = 'position:absolute;visibility:hidden;width:60ch';
@@ -139,9 +143,12 @@ function measureLayout(secondaryCount) {
   const featured = featuredCards.map((card) => {
     const { topRow, kindChip, period, description, sixtyCh, dl, metricItems, fs } = readFeatured(card);
     const note = card.querySelector('dl + ul + ul + p');
+    const role = card.querySelector('h3 + p:not([data-description])');
     return {
       ...cards([card])[0],
       background: fs.backgroundColor,
+      borderTop: [fs.borderTopWidth, fs.borderTopColor],
+      role: role && font(role),
       padding: [fs.paddingTop, fs.paddingRight, fs.paddingBottom, fs.paddingLeft].map(px),
       minHeight: fs.minHeight,
       topRow: {
@@ -197,6 +204,10 @@ function measureLayout(secondaryCount) {
     secondary: cards(secondary).map((c, i) => ({
       ...c,
       kind: font(secondary[i].querySelector('p')),
+      period: secondary[i].querySelector('p + p') && {
+        ...font(secondary[i].querySelector('p + p')),
+        atEnd: Math.abs(box(secondary[i].querySelector('p + p')).right - box(secondary[i].querySelector('p').parentElement).right) < 1,
+      },
       title: font(secondary[i].querySelector('h3')),
       description: font(secondary[i].querySelector('h3 + p')),
       links: [...secondary[i].querySelectorAll('ul + ul a')].map((a) => ({ ...font(a), height: box(a).height })),
@@ -243,19 +254,30 @@ function checkLayout(t, m, at, width) {
   );
   t.ok(m.headerRow.linkHeight >= TOKENS.touchTarget, `${at}: repos link touch target ≥44px`, `${m.headerRow.linkHeight}px`);
 
-  // Row 1: the featured cards in two equal columns from 1200px with a 24px gap; one column below.
+  // Row 1: from 1200px Klick (the hero) spans three of five columns and Meus Investimentos two, 24px gap;
+  // one column below, Klick on top.
   const featuredTops = m.featured.map((c) => c.top);
+  const [hero, next] = m.featured;
   if (sideBySide) {
-    t.eq(m.row1.columns.length, 2, `${at}: row 1 has two columns`);
-    t.near(m.row1.columns[0], m.row1.columns[1], 1, `${at}: featured columns are equal`);
+    t.eq(m.row1.columns.length, 5, `${at}: row 1 has five columns`);
     t.eq(m.row1.gap, 24, `${at}: row 1 column gap is 24px`);
     t.ok(spread(featuredTops) <= 1, `${at}: featured cards share a row`, JSON.stringify(featuredTops));
+    t.ok(hero.left < next.left, `${at}: Klick sits left of Meus Investimentos`);
+    t.near(hero.width, 3 * m.row1.columns[0] + 2 * m.row1.gap, 1, `${at}: Klick spans three of five columns`);
+    t.near(next.width, 2 * m.row1.columns[0] + m.row1.gap, 1, `${at}: Meus Investimentos spans two of five columns`);
     t.ok(spread(m.featured.map((c) => c.height)) <= 1, `${at}: featured cards have equal height`, JSON.stringify(m.featured.map((c) => c.height)));
   } else {
     t.eq(m.row1.columns.length, 1, `${at}: row 1 is a single column`);
-    t.ok(featuredTops[1] > featuredTops[0], `${at}: MQ-Test stacks above Meus Investimentos`);
+    t.ok(featuredTops[1] > featuredTops[0], `${at}: Klick stacks above Meus Investimentos`);
     t.eq(m.row1.rowGap, 24, `${at}: row 1 row gap is 24px`);
   }
+  t.eq(hero.borderTop, ['3px', TOKENS.cobalt], `${at}: Klick has a 3px cobalt top accent`);
+  t.eq(next.borderTop, ['1px', TOKENS.inkLine], `${at}: Meus Investimentos keeps the 1px ink-line border`);
+  t.ok(
+    hero.role && hero.role.size === 15 && hero.role.weight === '600' && hero.role.color === TOKENS.cobaltSoft,
+    `${at}: Klick role line is 15px/600 cobalt-soft`,
+    JSON.stringify(hero.role),
+  );
 
   // Featured cards.
   for (const [i, f] of m.featured.entries()) {
@@ -271,9 +293,10 @@ function checkLayout(t, m, at, width) {
       `${fat}: period is mono 12px cobalt-soft`,
       JSON.stringify(f.topRow.periodFont),
     );
+    const titleSize = i === 0 && desktop ? 40 : 32;
     t.ok(
-      f.title.size === 32 && f.title.weight === '600' && f.title.tracking === -0.02 && f.title.color === TOKENS.white,
-      `${fat}: H3 is 32px/600, -0.02em, white`,
+      f.title.size === titleSize && f.title.weight === '600' && f.title.tracking === -0.02 && f.title.color === TOKENS.white,
+      `${fat}: H3 is ${titleSize}px/600, -0.02em, white`,
       JSON.stringify(f.title),
     );
     t.ok(
@@ -318,6 +341,11 @@ function checkLayout(t, m, at, width) {
   t.ok(
     m.secondary.every((c) => c.kind.mono && c.kind.size === 12 && c.kind.color === TOKENS.cobalt),
     `${at}: secondary kind is mono 12px cobalt`,
+  );
+  t.ok(
+    m.secondary.filter((c) => c.period).every((c) => c.period.mono && c.period.size === 12 && c.period.color === TOKENS.muted && c.period.atEnd),
+    `${at}: secondary period is mono 12px muted, at the end of the kind line`,
+    JSON.stringify(m.secondary.map((c) => c.period)),
   );
   t.ok(m.secondary.every((c) => c.title.size === 22 && c.title.weight === '600'), `${at}: secondary H3 is 22px/600`);
   t.ok(
@@ -411,6 +439,7 @@ export default {
       const byTier = (tier) => content.projects.filter((p) => p.tier === tier);
       const card = (p) => ({
         kind: normalize(p.kind),
+        period: p.period && normalize(p.period),
         name: normalize(p.name),
         description: normalize(p.description),
         stack: p.stack.map(normalize),
@@ -424,13 +453,18 @@ export default {
       t.eq(texts.header, { kicker: content.sections.projects.kicker, title: content.sections.projects.title }, `${at}: Projects header matches locale`);
       t.eq(texts.repoLink, { label: content.ui.allRepos, href: content.profile.contact.github }, `${at}: repos link matches locale`);
       const featured = byTier('featured');
-      t.eq(featured.map((p) => p.slug), FEATURED_SLUGS, `${at}: featured projects are MQ-Test, then Meus Investimentos`);
+      t.eq(featured.map((p) => p.slug), FEATURED_SLUGS, `${at}: featured projects are Klick, then Meus Investimentos`);
+      t.eq(featured[0].links.map((l) => l.href), KLICK_LINKS, `${at}: Klick links to its site, then its Instagram`);
+      t.eq(featured[0].links[1].label, '@klick.sites', `${at}: Instagram link shows the handle`);
+      const mqTest = content.projects.find((p) => p.slug === 'mq-test');
+      t.ok(mqTest?.tier === 'secondary' && byTier('secondary')[0] === mqTest, `${at}: MQ-Test is the first secondary project`, mqTest?.tier);
       t.eq(
         texts.featured,
         featured.map((p) => ({
           kind: normalize(p.kind),
           period: p.period && normalize(p.period),
           name: normalize(p.name),
+          role: p.role && normalize(p.role),
           description: normalize(p.description),
           metrics: (p.metrics ?? []).map((m) => ({ value: m.value, label: normalize(m.label) })),
           stack: p.stack.map(normalize),

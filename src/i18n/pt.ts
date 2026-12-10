@@ -218,20 +218,24 @@ export const pt: Content = {
   ],
   projects: [
     {
-      slug: 'mq-test',
-      name: 'MQ-Test',
-      kind: 'Destaque · Open source',
-      period: '2025 — atual',
+      slug: 'klick',
+      name: 'Klick',
+      kind: 'Destaque · Fundador',
+      period: '2026 — atual',
+      role: 'Cofundador e desenvolvedor líder',
       description:
-        'Uma plataforma de gestão de testes (suítes, casos, planos, execuções, bugs, requisitos) com um servidor MCP para que agentes de código leiam e escrevam dados de teste. Integra com GitHub, Linear e Slack; o repositório de automação continua sendo a fonte da verdade e o MQ-Test vira o painel que o organiza e acompanha.',
-      tagline: 'Gestão de testes com servidor MCP, para agentes de código lerem e gravarem dados de teste.',
-      stack: ['Rails 8', 'PostgreSQL', 'Docker', 'MCP', 'GitHub API', 'Linear'],
+        'A Klick é o estúdio web que cofundei em Dois Vizinhos, no Paraná. Criamos landing pages e sites institucionais para pequenos negócios e profissionais autônomos — design, UX, performance e conversão, com hospedagem, manutenção e suporte inclusos. Lidero produto e engenharia: as decisões de stack, o desenvolvimento, o deploy no Cloudflare Pages e o sistema compartilhado de componentes e rodapé que todo site de cliente reaproveita.',
+      tagline: 'O estúdio web que cofundei: landing pages e sites para pequenos negócios, com hospedagem e suporte inclusos.',
+      stack: ['Astro', 'Tailwind CSS', 'GSAP', 'Lenis', 'Playwright', 'Netlify'],
       metrics: [
-        { value: '500+', label: 'casos de teste organizados' },
-        { value: '9.000+', label: 'execuções acompanhadas via MCP' },
-        { value: '10+', label: 'integrações' },
+        { value: 'R$ 500', label: 'preço inicial' },
+        { value: '3', label: 'planos de serviço' },
+        { value: '2', label: 'sites de clientes entregues' },
       ],
-      links: [],
+      links: [
+        { label: 'Visitar a Klick', href: 'https://klicksolucoes.netlify.app/' },
+        { label: '@klick.sites', href: 'https://instagram.com/klick.sites' },
+      ],
       tier: 'featured',
     },
     {
@@ -251,6 +255,17 @@ export const pt: Content = {
       links: [{ label: 'Abrir o app no ar', href: 'https://day-trader-ruby.vercel.app' }],
       linkNote: 'requer login — demo sob demanda',
       tier: 'featured',
+    },
+    {
+      slug: 'mq-test',
+      name: 'MQ-Test',
+      kind: 'Gestão de testes',
+      period: '2025 — atual',
+      description: 'Uma plataforma de gestão de testes com servidor MCP, que permite a agentes de código ler e gravar suítes, execuções e bugs, integrada ao GitHub, ao Linear e ao Slack.',
+      tagline: 'Gestão de testes com servidor MCP, para agentes de código lerem e gravarem dados de teste.',
+      stack: ['Rails 8', 'PostgreSQL', 'Docker', 'MCP', 'GitHub API', 'Linear'],
+      links: [],
+      tier: 'secondary',
     },
     {
       slug: 'invoice-extraction',

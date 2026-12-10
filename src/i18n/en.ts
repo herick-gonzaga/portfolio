@@ -214,20 +214,24 @@ export const en: Content = {
   ],
   projects: [
     {
-      slug: 'mq-test',
-      name: 'MQ-Test',
-      kind: 'Featured · Open source',
-      period: '2025 — now',
+      slug: 'klick',
+      name: 'Klick',
+      kind: 'Featured · Founder',
+      period: '2026 — now',
+      role: 'Co-founder and lead developer',
       description:
-        'A test-management platform (suites, cases, plans, runs, bugs, requirements) with an MCP server so coding agents can read and write test data. Integrates with GitHub, Linear and Slack; the automation repo stays the source of truth and MQ-Test becomes the dashboard that organizes and tracks it.',
-      tagline: 'Test management with an MCP server, so coding agents can read and write test data.',
-      stack: ['Rails 8', 'PostgreSQL', 'Docker', 'MCP', 'GitHub API', 'Linear'],
+        'Klick is the web studio I co-founded in Dois Vizinhos, Brazil. We build landing pages and institutional websites for small businesses and independent professionals — design, UX, performance and conversion, with hosting, maintenance and support included. I lead product and engineering: the stack decisions, the build, deploys on Cloudflare Pages and the shared component and footer system that every client site reuses.',
+      tagline: 'The web studio I co-founded: landing pages and websites for small businesses, with hosting and support included.',
+      stack: ['Astro', 'Tailwind CSS', 'GSAP', 'Lenis', 'Playwright', 'Netlify'],
       metrics: [
-        { value: '500+', label: 'test cases organized' },
-        { value: '9,000+', label: 'runs tracked via MCP' },
-        { value: '10+', label: 'integrations' },
+        { value: 'R$ 500', label: 'starting price' },
+        { value: '3', label: 'service tiers' },
+        { value: '2', label: 'client sites shipped' },
       ],
-      links: [],
+      links: [
+        { label: 'Visit Klick', href: 'https://klicksolucoes.netlify.app/' },
+        { label: '@klick.sites', href: 'https://instagram.com/klick.sites' },
+      ],
       tier: 'featured',
     },
     {
@@ -247,6 +251,17 @@ export const en: Content = {
       links: [{ label: 'Open the live app', href: 'https://day-trader-ruby.vercel.app' }],
       linkNote: 'login required — demo on request',
       tier: 'featured',
+    },
+    {
+      slug: 'mq-test',
+      name: 'MQ-Test',
+      kind: 'Test management',
+      period: '2025 — now',
+      description: 'A test-management platform with an MCP server that lets coding agents read and write suites, runs and bugs, integrated with GitHub, Linear and Slack.',
+      tagline: 'Test management with an MCP server, so coding agents can read and write test data.',
+      stack: ['Rails 8', 'PostgreSQL', 'Docker', 'MCP', 'GitHub API', 'Linear'],
+      links: [],
+      tier: 'secondary',
     },
     {
       slug: 'invoice-extraction',

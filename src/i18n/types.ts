@@ -185,6 +185,8 @@ export interface Content {
     name: string;
     kind: string;
     period?: string;
+    /** Role line under the featured card's title (e.g. "Co-founder and lead developer"). */
+    role?: string;
     description: string;
     /** One-line summary printed by the Contact terminal's `projects` command. */
     tagline: string;

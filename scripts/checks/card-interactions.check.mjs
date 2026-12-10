@@ -8,7 +8,7 @@
  * - Tilt: project cards only; they lean toward the cursor (at most 6deg per axis), return to
  *   `transform: none` after the cursor leaves, and never tilt on touch or under reduced motion.
  * - Count-up: the featured metrics start at 0 below the fold, count up once in the locale's number
- *   format (mono font, "+" kept) and end on the exact locale text; screen readers always get the
+ *   format (mono font, prefixes such as "R$" kept) and end on the exact locale text; screen readers always get the
  *   final value; values on screen at load, and every value under reduced motion, are static.
  * - Magnetic CTAs: "View projects", the navbar "Get in touch" and "Email me" drift toward a cursor
  *   within 80px (at most 8px per axis), not beyond, and spring back; never on touch or under
@@ -23,14 +23,14 @@ import { TOKENS } from './lib/context.mjs';
 const SPOTLIGHT = ['#projects article', '#impact [data-achievements] > li'];
 const TILT = '#projects article';
 const MAGNETIC = ['#top [href="#projects"]', 'header [href="#contact"]', '#contact a[href^="mailto:"]'];
-/** Featured metrics in DOM order: MQ-Test, then Meus Investimentos. */
+/** Featured metrics in DOM order: Klick, then Meus Investimentos. */
 const FEATURED = {
-  en: ['500+', '9,000+', '10+', '6', '4', 'R$ 0'],
-  pt: ['500+', '9.000+', '10+', '6', '4', 'R$ 0'],
-  es: ['500+', '9.000+', '10+', '6', '4', 'R$ 0'],
+  en: ['R$ 500', '3', '2', '6', '4', 'R$ 0'],
+  pt: ['R$ 500', '3', '2', '6', '4', 'R$ 0'],
+  es: ['R$ 500', '3', '2', '6', '4', 'R$ 0'],
 };
 /** What each featured metric shows while it waits below the fold: 0 with its prefix and suffix. */
-const FEATURED_START = ['0+', '0+', '0+', '0', '0', 'R$ 0'];
+const FEATURED_START = ['R$ 0', '0', '0', '0', '0', 'R$ 0'];
 
 /** Setup runs on idle after load; wait for it (and for the count-up's first observer report). */
 async function ready(page) {
@@ -184,14 +184,14 @@ async function checkCountUp(t, page, at, locale) {
         requestAnimationFrame(tick);
       }),
   );
-  const big = frames.map((f) => f[1]);
+  // Klick's starting price, the largest featured value: counts up through many values and keeps "R$ ".
+  const big = frames.map((f) => f[0]);
   const num = (s) => Number(s.replace(/\D/g, ''));
   const increasing = big.every((v, i) => i === 0 || num(v) >= num(big[i - 1]));
   const distinct = new Set(big).size;
-  t.ok(increasing && distinct >= 10, `${at}: 9,000+ counts up over many frames`, `${distinct} values`);
-  const sep = expected[1][1];
-  const grouped = big.filter((v) => num(v) >= 1000 && num(v) < 9000);
-  t.ok(grouped.length > 0 && grouped.every((v) => v.includes(sep) && v.endsWith('+')), `${at}: intermediate values use the locale separator "${sep}" and keep "+"`, JSON.stringify(grouped.slice(0, 3)));
+  t.ok(increasing && distinct >= 10, `${at}: R$ 500 counts up over many frames`, `${distinct} values`);
+  const between = big.filter((v) => num(v) > 0 && num(v) < 500);
+  t.ok(between.length > 0 && between.every((v) => v.startsWith('R$')), `${at}: intermediate values keep the "R$" prefix`, JSON.stringify(between.slice(0, 3)));
   t.eq(frames.at(-1), expected, `${at}: metrics end on the exact locale values`);
 
   await page.eval(() => window.scrollTo(0, 0));
@@ -303,7 +303,7 @@ async function checkLiveChanges(t, browser, url, at) {
   });
   t.ok(pulled.x > 0.5 && released, `${at}: turning on reduced motion releases a pulled CTA`, JSON.stringify(pulled));
   const after = await page.eval(readMetrics);
-  t.ok(waiting[0] === '0+' && after.every((m) => m.shown === m.sr), `${at}: turning on reduced motion shows the final metric values`, JSON.stringify({ waiting, after: after.map((m) => m.shown) }));
+  t.ok(waiting[0] === FEATURED_START[0] && after.every((m) => m.shown === m.sr), `${at}: turning on reduced motion shows the final metric values`, JSON.stringify({ waiting, after: after.map((m) => m.shown) }));
   await page.close();
 
   const print = await browser.newPage({ width: 1440, height: 900 });
@@ -313,7 +313,7 @@ async function checkLiveChanges(t, browser, url, at) {
   const armed = (await print.eval(readMetrics)).map((m) => m.shown);
   await print.eval(() => window.dispatchEvent(new Event('beforeprint')));
   const printed = await print.eval(readMetrics);
-  t.ok(armed[0] === '0+' && printed.every((m) => m.shown === m.sr), `${at}: printing shows the final metric values`, JSON.stringify(printed.map((m) => m.shown)));
+  t.ok(armed[0] === FEATURED_START[0] && printed.every((m) => m.shown === m.sr), `${at}: printing shows the final metric values`, JSON.stringify(printed.map((m) => m.shown)));
   await print.close();
 }
 
