@@ -15,6 +15,10 @@
  * State classes on <html>: cursor-visible (pointer on the page), cursor-hover (locked on a target),
  * cursor-down (mouse pressed). Fine pointers with motion allowed only. Touch devices never create
  * the elements, and turning on reduced motion mid-visit removes them. aria-hidden, pointer-events: none.
+ *
+ * The project cards carry data-cursor-label (the localized "View project"); they are spotlight
+ * targets, so the label shows while the brackets are locked on a card and not over the links and
+ * buttons inside it, which are targets of their own.
  */
 export {};
 

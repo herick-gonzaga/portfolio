@@ -112,6 +112,8 @@ export interface Content {
     notFoundBack: string;
     /** aria-label of the Skills loop's tablist (src/components/Skills.astro). */
     skillsLoop: string;
+    /** Cursor pill over project cards (fine pointers, motion allowed; src/scripts/cursor.ts). */
+    viewProject: string;
   };
   /** "Beyond the code" dialog, opened by clicking the name in the navbar or the hero intro. */
   personal: {

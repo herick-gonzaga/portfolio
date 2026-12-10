@@ -16,6 +16,8 @@
  *   `data-countup-decode` adds a decode: each digit flickers through random mono glyphs and settles
  *   left to right while the number counts. A value starts once it is 10% above the bottom of the
  *   viewport; `data-countup-at="70"` waits until its top reaches 70% of the viewport height instead.
+ *   `data-countup-settle` (featured project metrics): while the pinned deck runs (<html data-deck-pinned>,
+ *   src/scripts/story.ts) the value waits for its card to settle in place ("deck:settle") instead.
  *   Motion allowed only.
  *
  * Nothing here is needed for first paint, so setup waits for an idle moment after load and never
@@ -251,7 +253,10 @@ function initCountUp() {
           }
           if (entry.isIntersecting && counters.has(el)) {
             io!.unobserve(el);
-            run(el);
+            const card = el.hasAttribute('data-countup-settle') ? el.closest<HTMLElement>('.deck-card') : null;
+            if (card && document.documentElement.hasAttribute('data-deck-pinned') && !card.hasAttribute('data-settled')) {
+              card.addEventListener('deck:settle', () => run(el), { once: true });
+            } else run(el);
           }
         }
       },

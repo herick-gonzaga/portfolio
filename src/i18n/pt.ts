@@ -76,6 +76,7 @@ export const pt: Content = {
     notFoundText: 'Este endereço não existe neste site.',
     notFoundBack: 'Ir para a página inicial',
     skillsLoop: 'O ciclo: quatro etapas',
+    viewProject: 'Ver projeto',
   },
   personal: {
     title: 'Além do código',

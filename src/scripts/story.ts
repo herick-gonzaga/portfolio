@@ -23,6 +23,14 @@
  *   it (below 1200px); on the ring the quarter arcs draw in turn and light each node (1200px up).
  * - Impact: the metrics have no fade (their counters are the entrance, src/scripts/interactions.ts);
  *   the ledger rows slide in from the left, staggered.
+ * - Projects deck (DECK_QUERY: 1024px and up, fine pointer): the featured cards are sticky (CSS,
+ *   Projects.astro); as the second card slides up over the first, the first scales to 0.96 and dims
+ *   to 55%, scrubbed. Each card "settles" when it reaches its pinned position: the first as it
+ *   sticks, the second as it lands on the first. Settling sets data-settled on the card and
+ *   dispatches "deck:settle", which starts its metric count-up (src/scripts/interactions.ts).
+ *   <html data-deck-pinned> tells interactions.ts the deck is running.
+ * - Projects row 2 (data-enter="diagonal"): the cards enter in diagonal order, row plus column,
+ *   travelling up from the lower left.
  *
  * Same progressive-enhancement rule as the scroll reveal: only elements wholly below the fold are
  * hidden (with the shared .reveal-pending class), so nothing on screen disappears and nothing stays
@@ -51,6 +59,10 @@ export const SEAM_SCALE = 0.97;
 export const SEAM_DIM = 0.5;
 /** An element enters once 15% of it is above the bottom of the viewport (as the scroll reveal). */
 const ENTER = '15% bottom';
+/** Where the pinned deck runs; must match the media query in Projects.astro. */
+export const DECK_QUERY = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
+export const DECK_SCALE = 0.96;
+export const DECK_DIM = 0.55;
 /** Skills stepper and Journey-style tip: the line draws to this point of the viewport. */
 const DRAW_TIP = 70;
 
@@ -78,10 +90,12 @@ export function initStory(ctx: StoryContext): Set<Element> {
       ...initHeaders(ctx, claimed),
       initFacts(ctx, claimed),
       initImpact(ctx, claimed),
+      initDiagonal(ctx, claimed),
     ];
     const sub = gsap.matchMedia();
     sub.add('(max-width: 1199.98px)', () => initStepper(ctx, claimed));
     sub.add('(min-width: 1200px)', () => initRing(ctx));
+    sub.add(DECK_QUERY, () => initDeck(ctx));
     return () => {
       sub.revert();
       cleanups.forEach((fn) => fn());
@@ -411,6 +425,108 @@ function initImpact({ gsap, ScrollTrigger, ease }: StoryContext, claimed: Set<El
         batch,
         { opacity: 0, x: -28 },
         { opacity: 1, x: 0, duration: 0.7, ease, stagger: 0.08, onComplete: () => finish(gsap, batch) },
+      );
+    },
+  });
+  return () => triggers.forEach((st) => st.kill());
+}
+
+/* ---------- Projects: pinned deck ---------- */
+
+function settle(card: HTMLElement) {
+  if (card.hasAttribute('data-settled')) return;
+  card.setAttribute('data-settled', '');
+  card.dispatchEvent(new CustomEvent('deck:settle'));
+}
+
+function initDeck({ ScrollTrigger }: StoryContext): Cleanup {
+  const deck = document.querySelector<HTMLElement>('[data-deck]');
+  const cards = deck ? [...deck.querySelectorAll<HTMLElement>(':scope > .deck-card')] : [];
+  if (!deck || cards.length < 2) return () => {};
+  const [first, second] = cards;
+  document.documentElement.toggleAttribute('data-deck-pinned', true);
+  const shade = document.createElement('div');
+  shade.className = 'deck-shade';
+  shade.setAttribute('aria-hidden', 'true');
+  first.append(shade);
+
+  /** The cards' pinned top, in viewport px (the CSS sticky top). */
+  const pinTop = () => Number.parseFloat(getComputedStyle(first).top) || 0;
+  const apply = (p: number) => {
+    deck.dataset.deckProgress = p.toFixed(3);
+    first.classList.toggle('deck-scrubbed', p > 0);
+    // At rest the card keeps no inline transform, so its hover tilt (CSS) still works.
+    first.style.transform = p > 0 ? `scale(${(1 - (1 - DECK_SCALE) * p).toFixed(4)})` : '';
+    shade.style.opacity = (DECK_DIM * p).toFixed(3);
+  };
+  first.style.transformOrigin = '50% 0%';
+
+  // Positions are measured on the deck itself: a stuck card reports where it is stuck, not where it
+  // sits in the flow. The first card starts at the deck's top, the second one row (+ gap) below.
+  const secondAt = () => first.offsetHeight + (Number.parseFloat(getComputedStyle(deck).rowGap) || 0);
+  const triggers = [
+    // The first card settles as it sticks.
+    ScrollTrigger.create({ trigger: deck, start: () => `top ${pinTop() + 1}px`, onEnter: () => settle(first) }),
+    // The second card covers it: from touching its bottom edge to landing on its pinned top.
+    ScrollTrigger.create({
+      trigger: deck,
+      start: () => `top+=${secondAt()} ${pinTop() + first.offsetHeight}px`,
+      end: () => `top+=${secondAt()} ${pinTop() + 1}px`,
+      onUpdate: (self) => apply(self.progress),
+      onRefresh: (self) => apply(self.progress),
+      onLeave: () => settle(second),
+    }),
+  ];
+
+  return () => {
+    triggers.forEach((st) => st.kill());
+    shade.remove();
+    first.classList.remove('deck-scrubbed');
+    first.style.transform = '';
+    first.style.transformOrigin = '';
+    delete deck.dataset.deckProgress;
+    document.documentElement.removeAttribute('data-deck-pinned');
+    // Counters still waiting for a settle start now.
+    cards.forEach(settle);
+  };
+}
+
+/* ---------- Projects: row 2 in diagonal order ---------- */
+
+function initDiagonal({ gsap, ScrollTrigger }: StoryContext, claimed: Set<Element>): Cleanup {
+  const grid = document.querySelector<HTMLElement>('#projects [data-enter="diagonal"]');
+  const cards = grid ? [...grid.querySelectorAll<HTMLElement>(':scope > [data-reveal]')] : [];
+  cards.forEach((card) => claimed.add(card));
+  const pending = cards.filter(below);
+  if (pending.length === 0) return () => {};
+  hold(pending);
+
+  /** Row and column of each card in the current grid, from its layout position. */
+  const cell = (card: HTMLElement) => {
+    const tops = [...new Set(cards.map((c) => c.offsetTop))].sort((a, b) => a - b);
+    const lefts = [...new Set(cards.map((c) => c.offsetLeft))].sort((a, b) => a - b);
+    return { row: tops.indexOf(card.offsetTop), col: lefts.indexOf(card.offsetLeft) };
+  };
+  const triggers = ScrollTrigger.batch(pending, {
+    start: ENTER,
+    once: true,
+    onEnter: (batch) => {
+      const cells = (batch as HTMLElement[]).map(cell);
+      const firstRow = Math.min(...cells.map((c) => c.row));
+      start(batch);
+      gsap.fromTo(
+        batch,
+        { opacity: 0, x: -24, y: 32 },
+        {
+          opacity: 1,
+          x: 0,
+          y: 0,
+          duration: 0.7,
+          ease: 'power3.out',
+          // Diagonal order: a card waits for every card up and to its left.
+          stagger: (i) => (cells[i].row - firstRow + cells[i].col) * 0.12,
+          onComplete: () => finish(gsap, batch),
+        },
       );
     },
   });
