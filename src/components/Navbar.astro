@@ -9,6 +9,9 @@
  * (aria-current="location", with a 2px underline that grows from the centre and slides out when the
  * section changes); in a section with no anchor nothing is highlighted. Below 900px a menu button
  * opens a full-screen sheet with the switcher and 6 links (every section, then Contact).
+ * From 1200px with a fine pointer, a small mono hint left of the anchors shows the backtick key that
+ * opens the terminal overlay (Terminal.astro). It is unbordered and outside the even 32px rhythm
+ * of the three elements above, and aria-hidden: a visual hint only, so screen readers hear nothing new.
  */
 import LanguageSwitcher from './LanguageSwitcher.astro';
 import Button from './ui/Button.astro';
@@ -68,6 +71,9 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
     </div>
 
     <div class="hidden items-center gap-8 md:flex">
+      <span class="nav-hint items-center gap-1.5 font-mono text-mono-sm whitespace-nowrap text-muted-dark" aria-hidden="true" data-terminal-hint>
+        <kbd class="nav-kbd">`</kbd>{content.ui.terminalHint}
+      </span>
       <nav aria-label={content.ui.navLabel}>
         <ul class="flex items-center gap-8">
           {
@@ -145,6 +151,31 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 </div>
 
 <style>
+  /* Terminal shortcut hint: 1200px up, fine pointers only. */
+  .nav-hint {
+    display: none;
+  }
+
+  @media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
+    .nav-hint {
+      display: inline-flex;
+    }
+  }
+
+  .nav-kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background-color: var(--color-ink-surface);
+    color: var(--color-surface);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+  }
+
   /* Active-section underline: 2px cobalt-soft, 6px under the label, scaled in on aria-current. */
   .nav-link::after {
     content: '';

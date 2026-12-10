@@ -13,8 +13,22 @@
  *
  * Keyboard: Enter runs, ArrowUp/ArrowDown browse the history, Tab completes a partial command
  * name. Tab never traps focus: with nothing to complete (empty input, no match, or a second Tab
- * that would not change anything) it moves focus as usual, and Shift+Tab always does.
+ * that would not change anything) it moves focus as usual, and Shift+Tab always does. Escape clears
+ * the input, except in the overlay (the backtick shortcut, Terminal.astro), where it closes it.
+ *
+ * The commands that name a section (about, skills, projects, journey, contact) scroll the page to
+ * that section once their output is printed (src/scripts/scroll.ts).
  */
+import { scrollToSection } from './scroll';
+
+/** Commands that scroll the page to a section after printing, and that section's id. */
+const SECTION_COMMANDS: Record<string, string> = {
+  about: 'about',
+  skills: 'skills',
+  projects: 'projects',
+  journey: 'journey',
+  contact: 'contact',
+};
 
 export type Tone = 'cmd' | 'muted' | 'accent' | 'ok' | 'tag';
 
@@ -205,6 +219,12 @@ export function mount(root: HTMLElement): TerminalController {
     }
     await print(lines);
     if (command.toLowerCase() === 'sudo hire-me') openMail(data.hireMail);
+    const section = SECTION_COMMANDS[command.toLowerCase()];
+    if (section) {
+      // Announce first: the overlay closes on this event, which unlocks the page before it scrolls.
+      root.dispatchEvent(new CustomEvent('terminal:section', { detail: section }));
+      scrollToSection(section);
+    }
   }
 
   function openMail(href: string) {
@@ -315,7 +335,8 @@ export function mount(root: HTMLElement): TerminalController {
       return;
     }
 
-    if (event.key === 'Escape' && input.value) {
+    // In the overlay Escape belongs to the dialog (it closes it).
+    if (event.key === 'Escape' && input.value && !input.closest('dialog')) {
       event.preventDefault();
       input.value = '';
       placeCursor();

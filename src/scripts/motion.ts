@@ -29,6 +29,7 @@ import type Lenis from 'lenis';
 import type { gsap as GSAP } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerType } from 'gsap/ScrollTrigger';
 import { fontsReady } from './fonts';
+import { setLenis } from './scroll';
 import type { initStory as InitStory } from './story';
 
 let gsap: typeof GSAP;
@@ -65,6 +66,7 @@ const ACTIVE = 'reveal-active';
 
 function initSmoothScroll(LenisClass: typeof Lenis) {
   const lenis = new LenisClass({ autoRaf: false });
+  setLenis(lenis);
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((time) => lenis.raf(time * 1000));
   gsap.ticker.lagSmoothing(0);

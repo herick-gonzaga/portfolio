@@ -76,6 +76,7 @@ export const en: Content = {
     notFoundBack: 'Go to the homepage',
     skillsLoop: 'The loop: four stages',
     viewProject: 'View project',
+    terminalHint: 'open terminal',
   },
   personal: {
     title: 'Beyond the code',

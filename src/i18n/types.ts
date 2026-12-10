@@ -114,6 +114,8 @@ export interface Content {
     skillsLoop: string;
     /** Cursor pill over project cards (fine pointers, motion allowed; src/scripts/cursor.ts). */
     viewProject: string;
+    /** Navbar hint next to the backtick key that opens the terminal overlay (desktop, aria-hidden). */
+    terminalHint: string;
   };
   /** "Beyond the code" dialog, opened by clicking the name in the navbar or the hero intro. */
   personal: {

@@ -77,6 +77,7 @@ export const es: Content = {
     notFoundBack: 'Ir a la página de inicio',
     skillsLoop: 'El ciclo: cuatro etapas',
     viewProject: 'Ver proyecto',
+    terminalHint: 'abrir terminal',
   },
   personal: {
     title: 'Más allá del código',
