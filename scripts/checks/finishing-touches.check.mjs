@@ -1,11 +1,11 @@
 /**
  * Finishing interaction layer, in every locale:
  *
- * - Custom cursor (src/scripts/cursor.ts): a cobalt dot on the pointer and a ring that trails it
- *   (lerp: behind right after a move, on the pointer once settled). The ring expands over links,
- *   buttons and cards, shrinks while the mouse is pressed, and the native cursor is never hidden.
- *   Both elements are aria-hidden and ignore the pointer. Never created on touch devices or under
- *   reduced motion; removed when reduced motion turns on mid-visit.
+ * - Target cursor (src/scripts/cursor.ts): four corner brackets spin around the pointer with a dot
+ *   on it. Over links, buttons and cards they stop spinning and snap around the element (its box
+ *   plus 6px), and squeeze in while the mouse is pressed. The native cursor is hidden only while the
+ *   custom one is shown. aria-hidden, fixed, ignores the pointer, difference blend. Never created on
+ *   touch devices or under reduced motion; removed when reduced motion turns on mid-visit.
  * - Navbar: the active-section link (aria-current, set by the existing observer) gets a 2px
  *   cobalt-soft underline as wide as the label; it moves to the next link when the section changes.
  * - Contact: a "Local time" row (localized label) right after the time zone, showing the current
@@ -17,46 +17,54 @@ import { TOKENS } from './lib/context.mjs';
 
 const H1 = '#top h1';
 const FONT_DELAY_MS = 600;
+/** Gap between a locked target and the brackets (PADDING in cursor.ts). */
+const PAD = 6;
 
 const readCursor = () => {
-  const dot = document.querySelector('.cursor-dot');
-  const ring = document.querySelector('.cursor-ring');
-  if (!dot || !ring) return null;
-  // Rendered centre (after translate and scale), not the style value: a scale applied on top of the
-  // position would move the element without changing its translate.
-  const pos = (el) => {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  };
-  const root = document.documentElement.classList;
-  const ds = getComputedStyle(dot);
-  const rs = getComputedStyle(ring);
+  const root = document.querySelector('.target-cursor');
+  if (!root) return null;
+  // Each bracket's vertex and rotation, from the transform the script writes every frame.
+  const corners = [...root.querySelectorAll('.target-cursor__corner')].map((c) => {
+    const m = c.style.transform.match(/translate3d\(([-\d.e]+)px,\s*([-\d.e]+)px[^)]*\)\s*rotate\(([-\d.e]+)deg\)/);
+    return m ? { x: Number(m[1]), y: Number(m[2]), deg: Number(m[3]) } : { x: 0, y: 0, deg: 0 };
+  });
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  const center = { x: xs.reduce((a, b) => a + b, 0) / 4, y: ys.reduce((a, b) => a + b, 0) / 4 };
+  const dot = root.querySelector('.target-cursor__dot').getBoundingClientRect();
+  const html = document.documentElement.classList;
+  const rs = getComputedStyle(root);
   return {
-    dot: pos(dot),
-    ring: pos(ring),
-    ringScale: rs.scale,
-    visible: ds.opacity === '1' && rs.opacity === '1',
-    hover: root.contains('cursor-hover'),
-    down: root.contains('cursor-down'),
-    aria: [dot.getAttribute('aria-hidden'), ring.getAttribute('aria-hidden')],
-    events: [ds.pointerEvents, rs.pointerEvents],
-    position: [ds.position, rs.position],
+    count: corners.length,
+    center,
+    box: { left: Math.min(...xs), top: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) },
+    halfDiag: Math.hypot(corners[0].x - center.x, corners[0].y - center.y),
+    deg: corners[0].deg,
+    dot: { x: dot.left + dot.width / 2, y: dot.top + dot.height / 2 },
+    visible: rs.opacity === '1',
+    shown: html.contains('cursor-visible'),
+    hover: html.contains('cursor-hover'),
+    down: html.contains('cursor-down'),
+    aria: root.getAttribute('aria-hidden'),
+    events: rs.pointerEvents,
+    position: rs.position,
+    blend: rs.mixBlendMode,
     z: Number(rs.zIndex),
-    dotColor: ds.backgroundColor,
     nativeCursor: [getComputedStyle(document.body).cursor, getComputedStyle(document.querySelector('header nav a')).cursor],
-    noneAnywhere: [...document.querySelectorAll('*')].some((el) => getComputedStyle(el).cursor === 'none'),
   };
 };
 
-const SCALE = { 'false,false': 'none', 'true,false': '1.75', 'false,true': '0.65' };
-
-/** Polls until the state classes and scale reach the expected end state and the ring has caught up. */
+/** Waits for the state classes, then for the springs to settle (the snap takes ~0.2s). */
 async function settleCursor(page, hover, down) {
-  const want = SCALE[`${hover},${down}`];
-  // The driver sends `fn.toString()` to the page; compose readCursor in (no eval: the CSP forbids it).
-  const probe = { toString: () => `(h, d, w) => { const c = (${readCursor})(); return c && c.hover === h && c.down === d && c.ringScale === w && Math.hypot(c.ring.x - c.dot.x, c.ring.y - c.dot.y) < 1 && c; }` };
-  const done = await page.waitFor(probe, { args: [hover, down, want], timeout: 1500 });
-  return done || page.eval(readCursor);
+  await page.waitFor(
+    (h, d) => {
+      const c = document.documentElement.classList;
+      return c.contains('cursor-hover') === h && c.contains('cursor-down') === d;
+    },
+    { args: [hover, down], timeout: 1500 },
+  );
+  await sleep(600);
+  return page.eval(readCursor);
 }
 
 async function pointOn(page, sel) {
@@ -74,33 +82,38 @@ async function checkCursor(t, browser, url, at) {
   await page.goto(url);
 
   const idle = await page.eval(readCursor);
-  t.ok(idle !== null, `${at}: cursor dot and ring are created on a fine pointer`);
+  t.ok(idle !== null && idle.count === 4, `${at}: target cursor (four brackets and a dot) is created on a fine pointer`);
   if (!idle) return page.close();
   t.eq(idle.visible, false, `${at}: cursor stays hidden until the pointer moves`);
-  t.eq([idle.aria, idle.events, idle.position], [['true', 'true'], ['none', 'none'], ['fixed', 'fixed']], `${at}: cursor is aria-hidden, fixed and ignores the pointer`);
+  t.eq([idle.aria, idle.events, idle.position, idle.blend], ['true', 'none', 'fixed', 'difference'], `${at}: cursor is aria-hidden, fixed, ignores the pointer and blends by difference`);
   t.ok(idle.z > 60, `${at}: cursor sits above the navbar, sheet and progress bar`, String(idle.z));
-  t.eq(idle.dotColor, TOKENS.cobalt, `${at}: dot is cobalt`);
-  t.ok(!idle.noneAnywhere && idle.nativeCursor[0] !== 'none' && idle.nativeCursor[1] === 'pointer', `${at}: native cursor stays visible`, JSON.stringify(idle.nativeCursor));
+  t.ok(idle.nativeCursor[0] !== 'none' && idle.nativeCursor[1] === 'pointer', `${at}: native cursor stays visible until the custom one shows`, JSON.stringify(idle.nativeCursor));
 
-  // Follow + lerp, on the (non-interactive) hero heading.
+  // Roaming, on the (non-interactive) hero heading.
   const a = await pointOn(page, H1);
   await page.moveMouse(a.x, a.y);
-  await sleep(700);
+  await page.waitFor(() => getComputedStyle(document.querySelector('.target-cursor')).opacity === '1', { timeout: 1500 });
+  await sleep(300);
   let c = await page.eval(readCursor);
-  t.ok(c.visible && !c.hover, `${at}: cursor shows on move, no hover state over plain text`, JSON.stringify(c));
-  t.ok(Math.abs(c.dot.x - a.x) < 1 && Math.abs(c.dot.y - a.y) < 1, `${at}: dot sits on the pointer`, JSON.stringify(c.dot));
-  t.ok(Math.abs(c.ring.x - a.x) < 1 && Math.abs(c.ring.y - a.y) < 1, `${at}: ring settles on the pointer`, JSON.stringify(c.ring));
+  t.ok(c.visible && c.shown && !c.hover, `${at}: cursor shows on move, not locked over plain text`, JSON.stringify(c));
+  t.ok(c.nativeCursor.every((x) => x === 'none'), `${at}: native cursor hidden while the custom one shows`, JSON.stringify(c.nativeCursor));
+  t.ok(Math.hypot(c.dot.x - a.x, c.dot.y - a.y) < 1, `${at}: dot sits on the pointer`, JSON.stringify(c.dot));
+  t.ok(Math.hypot(c.center.x - a.x, c.center.y - a.y) < 1, `${at}: brackets centre on the pointer`, JSON.stringify(c.center));
+  t.ok(Math.abs(c.halfDiag - 18 * Math.SQRT2) < 1, `${at}: roaming reticle is 36px`, String(c.halfDiag));
+  const deg0 = c.deg;
+  await sleep(250);
+  c = await page.eval(readCursor);
+  t.ok(c.deg - deg0 > 20, `${at}: brackets spin while roaming`, `${deg0} → ${c.deg}`);
 
   const bx = a.x + 400;
   await page.moveMouse(bx, a.y);
   c = await page.eval(readCursor);
   t.ok(Math.abs(c.dot.x - bx) < 1, `${at}: dot jumps with the pointer`, JSON.stringify(c.dot));
-  t.ok(c.ring.x > a.x - 1 && c.ring.x < bx - 20, `${at}: ring trails behind right after a move`, JSON.stringify(c.ring));
-  await sleep(800);
+  await sleep(500);
   c = await page.eval(readCursor);
-  t.ok(Math.abs(c.ring.x - bx) < 1, `${at}: ring catches up with the pointer`, JSON.stringify(c.ring));
+  t.ok(Math.abs(c.center.x - bx) < 1, `${at}: brackets catch up with the pointer`, JSON.stringify(c.center));
 
-  // Hover states.
+  // Locking onto targets.
   for (const [sel, name] of [
     ['header nav a[data-section="about"]', 'navbar link'],
     ['[data-personal-open]', 'button'],
@@ -108,32 +121,44 @@ async function checkCursor(t, browser, url, at) {
   ]) {
     await page.hover(sel);
     c = await settleCursor(page, true, false);
-    t.ok(c.hover && c.ringScale === '1.75', `${at}: ring expands over a ${name}`, JSON.stringify({ hover: c.hover, scale: c.ringScale }));
-    const pt = page.mouse;
+    const r = await page.eval((s) => {
+      const b = document.querySelector(s).getBoundingClientRect();
+      return { width: b.width, height: b.height, x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }, sel);
+    t.ok(c.hover, `${at}: brackets lock onto a ${name}`);
     t.ok(
-      Math.hypot(c.ring.x - pt.x, c.ring.y - pt.y) < 1.5 && Math.hypot(c.dot.x - pt.x, c.dot.y - pt.y) < 1.5,
-      `${at}: expanded ring and dot stay centred on the pointer over a ${name}`,
-      JSON.stringify({ pointer: pt, ring: c.ring, dot: c.dot }),
+      Math.abs(c.box.width - (r.width + 2 * PAD)) < 1.5 && Math.abs(c.box.height - (r.height + 2 * PAD)) < 1.5,
+      `${at}: brackets frame the ${name} with a ${PAD}px gap`,
+      JSON.stringify({ box: c.box, target: r }),
     );
+    t.ok(Math.hypot(c.center.x - r.x, c.center.y - r.y) < 3, `${at}: locked brackets centre on the ${name}`, JSON.stringify({ center: c.center, target: r }));
+    const still = c.deg;
+    await sleep(200);
+    c = await page.eval(readCursor);
+    const offSquare = ((c.deg % 90) + 90) % 90;
+    t.ok(Math.abs(c.deg - still) < 0.5 && Math.min(offSquare, 90 - offSquare) < 0.5, `${at}: locked brackets stop spinning, square to the ${name}`, String(c.deg));
   }
 
-  // Press shrinks the ring; release restores it.
+  // Press squeezes the reticle; release restores it.
   const p = await pointOn(page, H1);
   await page.moveMouse(p.x, p.y);
   c = await settleCursor(page, false, false);
-  t.ok(!c.hover && c.ringScale === 'none', `${at}: ring returns to its resting size off interactive elements`, JSON.stringify({ hover: c.hover, scale: c.ringScale }));
+  const rest = c.halfDiag;
+  t.ok(!c.hover && Math.abs(rest - 18 * Math.SQRT2) < 1, `${at}: reticle returns to its roaming size off targets`, String(rest));
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
   c = await settleCursor(page, false, true);
-  t.ok(c.down && c.ringScale === '0.65', `${at}: ring shrinks while the mouse is pressed`, JSON.stringify({ down: c.down, scale: c.ringScale }));
-  t.ok(Math.hypot(c.ring.x - p.x, c.ring.y - p.y) < 1.5, `${at}: shrunken ring stays centred on the pointer`, JSON.stringify({ pointer: p, ring: c.ring }));
+  t.ok(c.down && c.halfDiag < rest * 0.9, `${at}: brackets squeeze while the mouse is pressed`, `${rest} → ${c.halfDiag}`);
+  t.ok(Math.hypot(c.center.x - p.x, c.center.y - p.y) < 1.5, `${at}: squeezed brackets stay centred on the pointer`, JSON.stringify({ pointer: p, center: c.center }));
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
   c = await settleCursor(page, false, false);
-  t.ok(!c.down && c.ringScale === 'none', `${at}: ring restores on release`, JSON.stringify({ down: c.down, scale: c.ringScale }));
+  t.ok(!c.down && Math.abs(c.halfDiag - rest) < 1, `${at}: brackets restore on release`, String(c.halfDiag));
 
-  // Reduced motion turned on mid-visit removes the cursor.
+  // Reduced motion turned on mid-visit removes the cursor and gives the native one back.
   await page.reducedMotion(true);
-  const gone = await page.waitFor(() => !document.querySelector('.cursor-dot, .cursor-ring'), { timeout: 1500 });
+  const gone = await page.waitFor(() => !document.querySelector('.target-cursor'), { timeout: 1500 });
   t.ok(gone, `${at}: switching to reduced motion removes the cursor`);
+  const native = await page.eval(() => getComputedStyle(document.querySelector('header nav a')).cursor);
+  t.eq(native, 'pointer', `${at}: native cursor is back once the custom one is removed`);
   t.eq(page.errors, [], `${at}: no page errors (cursor)`);
   await page.close();
 }
@@ -146,8 +171,12 @@ async function checkCursorDisabled(t, browser, url, at) {
     await page.goto(url);
     await page.moveMouse(400, 400);
     await sleep(200);
-    const count = await page.eval(() => document.querySelectorAll('.cursor-dot, .cursor-ring').length);
-    t.eq(count, 0, `${at}: no custom cursor under ${mode}`);
+    const state = await page.eval(() => ({
+      count: document.querySelectorAll('.target-cursor').length,
+      cursor: getComputedStyle(document.body).cursor,
+    }));
+    t.eq(state.count, 0, `${at}: no custom cursor under ${mode}`);
+    t.ok(state.cursor !== 'none', `${at}: native cursor not hidden under ${mode}`, state.cursor);
     t.eq(page.errors, [], `${at}: no page errors under ${mode}`);
     await page.close();
   }
@@ -301,7 +330,7 @@ async function checkHybrid(t, browser, url, at) {
   const p = await pointOn(page, H1);
   await page.moveMouse(p.x, p.y);
   await settleCursor(page, false, false);
-  const shown = await page.waitFor(() => ['.cursor-dot', '.cursor-ring'].every((s) => getComputedStyle(document.querySelector(s)).opacity === '1'), { timeout: 1000 });
+  const shown = await page.waitFor(() => getComputedStyle(document.querySelector('.target-cursor')).opacity === '1', { timeout: 1000 });
   t.ok(shown, `${at} hybrid: cursor shows for the mouse`);
   const touch = { x: p.x + 120, y: p.y };
   await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
@@ -332,7 +361,7 @@ async function checkLiveReducedMotion(t, browser, url, at) {
   await page.eval(() => {
     window.__cursorGone = null;
     new MutationObserver((_, obs) => {
-      if (!document.querySelector('.cursor-dot, .cursor-ring')) {
+      if (!document.querySelector('.target-cursor')) {
         window.__cursorGone = performance.now();
         obs.disconnect();
       }
@@ -347,7 +376,7 @@ async function checkLiveReducedMotion(t, browser, url, at) {
   t.eq(classes, [], `${at}: no cursor state classes left behind`);
   await page.reducedMotion(false);
   await page.moveMouse(p.x, p.y + 5);
-  const restored = await page.waitFor(() => document.querySelectorAll('.cursor-dot, .cursor-ring').length === 2, { timeout: 1000 });
+  const restored = await page.waitFor(() => document.querySelectorAll('.target-cursor').length === 1, { timeout: 1000 });
   t.ok(restored, `${at}: cursor returns when reduced motion is turned off again`);
   await page.close();
 }

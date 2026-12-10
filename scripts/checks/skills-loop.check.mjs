@@ -241,7 +241,7 @@ async function checkBehaviour(t, browser, route, long) {
   t.ok(hovered, `${at}: hovering a node selects it`);
   await page.settle();
   const hoverLabel = await page.eval(() => document.documentElement.classList.contains('cursor-hover'));
-  t.ok(hoverLabel, `${at}: the cursor ring expands over a node`);
+  t.ok(hoverLabel, `${at}: the cursor brackets lock onto a node`);
   if (long) {
     await sleep(6000);
     t.eq(await page.eval(selectedIndex), 3, `${at}: auto-cycle is paused while hovering`);

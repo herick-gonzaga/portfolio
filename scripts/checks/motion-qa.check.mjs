@@ -251,7 +251,7 @@ export default {
         const statics = await page.eval(() => ({
           lenis: document.documentElement.classList.contains('lenis'),
           bar: Boolean(document.querySelector('.scroll-progress')),
-          cursor: Boolean(document.querySelector('.cursor-dot, .cursor-ring')),
+          cursor: Boolean(document.querySelector('.target-cursor')),
           canvas: Boolean(document.querySelector('[data-hero-diagram] canvas')),
         }));
         t.eq(statics, { lenis: false, bar: false, cursor: false, canvas: false }, `${label} reduced motion: no smooth scroll, progress bar, cursor or canvas`);
@@ -363,7 +363,7 @@ export default {
         await tap(card.x, card.y);
         await sleep(1200); // let the scroll reveal (a 2D translate) finish
         const state = await page.eval(() => ({
-          cursor: Boolean(document.querySelector('.cursor-dot, .cursor-ring')),
+          cursor: Boolean(document.querySelector('.target-cursor')),
           magnet: [...document.querySelectorAll('[data-magnetic]')].some((b) => b.style.getPropertyValue('--magnet-x')),
           tilt: [...document.querySelectorAll('[data-tilt]')].some((c) => c.style.getPropertyValue('--tilt-x') || getComputedStyle(c).transform.startsWith('matrix3d')),
         }));
