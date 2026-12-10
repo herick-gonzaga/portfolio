@@ -113,69 +113,63 @@ a:focus-visible .link-underline {
 }
 
 /*
- * Custom cursor (src/scripts/cursor.ts): a 6px cobalt dot on the pointer and a 32px ring that
- * trails it. The script writes `translate` (position) only; `scale` handles the states. Never put
- * the position in `transform`: it applies after `scale` and would be scaled with it. html.cursor-hover expands the ring over interactive elements, html.cursor-down
- * shrinks it while pressed. The native cursor is left alone. Above every layer (max z-index 60).
+ * Target cursor (src/scripts/cursor.ts): four spinning corner brackets and a dot that snap around
+ * interactive elements. The script writes each part's transform every frame and the root's opacity.
+ * White with mix-blend-mode: difference, so it reads dark on mist and white on ink. Above every
+ * layer (the site's max z-index is 60). While it is shown (html.cursor-visible) the native cursor is
+ * hidden; this rule lives here, not in an injected <style>, because the CSP blocks inline styles.
  */
-.cursor-dot,
-.cursor-ring {
+.target-cursor {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: 100;
   pointer-events: none;
-  border-radius: 9999px;
   opacity: 0;
-  transition:
-    opacity 200ms ease-out,
-    scale 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms ease-out,
-    border-color 200ms ease-out;
-  will-change: translate;
+  mix-blend-mode: difference;
+  --target-cursor-color: #ffffff;
 }
 
-.cursor-dot {
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  background-color: var(--color-cobalt);
+.target-cursor__corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: var(--target-cursor-color);
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
-.cursor-ring {
-  width: 32px;
-  height: 32px;
-  margin: -16px 0 0 -16px;
-  border: 1.5px solid color-mix(in srgb, var(--color-cobalt) 55%, transparent);
+.target-cursor__dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  background: var(--target-cursor-color);
+  will-change: transform;
 }
 
-.cursor-visible .cursor-dot,
-.cursor-visible .cursor-ring {
-  opacity: 1;
+.target-cursor__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--target-cursor-color);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
-.cursor-hover .cursor-ring {
-  scale: 1.75;
-  border-color: var(--color-cobalt-soft);
-  background-color: color-mix(in srgb, var(--color-cobalt) 8%, transparent);
-}
-
-.cursor-hover .cursor-dot {
-  scale: 0.5;
-}
-
-.cursor-down .cursor-ring {
-  scale: 0.65;
-  transition-duration: 200ms, 120ms, 200ms, 200ms;
-}
-
-.cursor-hover.cursor-down .cursor-ring {
-  scale: 1.35;
+html.cursor-visible,
+html.cursor-visible * {
+  cursor: none !important;
 }
 
 @media print {
-  .cursor-dot,
-  .cursor-ring {
+  .target-cursor {
     display: none;
   }
 }
