@@ -2,11 +2,12 @@
 /**
  * Projects: white section with line borders. Header row has the kicker and H2 on the left and an
  * "all repositories" link on the right; it stacks below 900px.
- * Row 1: the featured cards (MQ-Test, then Meus Investimentos) side by side in two equal columns from
- * 1200px, stacked below that in locale-file order. Grid rows stretch, so both featured cards share
+ * Row 1: the featured cards in locale-file order. The first one (Klick) is the hero card: from 1200px it
+ * takes three of five columns and the next featured card takes the other two, so the lead project
+ * reads widest; below 1200px they stack in one column. Grid rows stretch, so the featured cards share
  * one height.
- * Row 2: the secondary cards, then the small cards: three columns from 1200px, two from 600px (a last
- * card left alone on its row spans both columns), one below. Cards in a row share one height.
+ * Row 2: the secondary cards, then the small cards: three columns from 1200px, two from 600px, one
+ * below. A last card left alone on its row spans the full row. Cards in a row share one height.
  */
 import ProjectCard from './ProjectCard.astro';
 import ProjectCardSmall from './ProjectCardSmall.astro';
@@ -31,6 +32,13 @@ const rest = [
   ...secondary.map((project) => ({ project, Card: ProjectCard })),
   ...small.map((project) => ({ project, Card: ProjectCardSmall })),
 ];
+/** Spans for the last row-2 card when it sits alone on its row: two columns from 600px, three from 1200px. */
+const loneLast = [
+  rest.length % 2 === 1 ? 'sm:col-span-2' : '',
+  rest.length % 3 === 1 ? 'lg:col-span-3' : rest.length % 2 === 1 ? 'lg:col-span-1' : '',
+]
+  .filter(Boolean)
+  .join(' ') || undefined;
 ---
 
 <Section id="projects" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} surface>
@@ -45,15 +53,15 @@ const rest = [
     <Icon name="arrow-right" size={16} />
   </a>
 
-  <div class="grid gap-gutter lg:grid-cols-2" data-reveal-group>
-    {featured.map((project) => <ProjectFeatured project={project} />)}
+  <div class="grid gap-gutter lg:grid-cols-5" data-reveal-group>
+    {featured.map((project, i) => <ProjectFeatured project={project} hero={i === 0} class={i === 0 ? 'lg:col-span-3' : 'lg:col-span-2'} />)}
   </div>
 
   {
     rest.length > 0 && (
       <div class="mt-gutter grid gap-gutter sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
         {rest.map(({ project, Card }, i) => (
-          <Card project={project} class={rest.length % 2 === 1 && i === rest.length - 1 ? 'sm:col-span-2 lg:col-span-1' : undefined} />
+          <Card project={project} class={i === rest.length - 1 ? loneLast : undefined} />
         ))}
       </div>
     )

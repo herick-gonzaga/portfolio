@@ -6,6 +6,8 @@
  * motion allowed they count up from 0 the first time they scroll into view (src/scripts/interactions.ts);
  * the counting copy is aria-hidden and screen readers read the static sr-only value.
  * An optional `linkNote` prints under the links (mono 12px muted-dark) and describes them (aria-describedby).
+ * An optional `role` prints under the title (15px/600 cobalt-soft).
+ * `hero` marks the lead project (the first featured card): a 3px cobalt top accent and a 40px title from 900px.
  */
 import ProjectLinks from './ProjectLinks.astro';
 import Card from './ui/Card.astro';
@@ -14,21 +16,38 @@ import type { Content } from '../i18n';
 
 interface Props {
   project: Content['projects'][number];
+  hero?: boolean;
   class?: string;
 }
 
-const { project, class: className } = Astro.props;
+const { project, hero = false, class: className } = Astro.props;
 const noteId = project.linkNote ? `${project.slug}-link-note` : undefined;
 ---
 
-<Card as="article" reveal tilt dark padding="featured" class:list={['flex min-h-[420px] flex-col', className]}>
+<Card
+  as="article"
+  reveal
+  tilt
+  dark
+  topAccent={hero}
+  padding="featured"
+  class:list={['flex min-h-[420px] flex-col', className]}
+>
   <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <Chip variant="dark">{project.kind}</Chip>
     {project.period && <p class="ml-auto font-mono text-mono-sm text-cobalt-soft">{project.period}</p>}
   </div>
 
-  <h3 class="mt-6 text-[32px] leading-[1.15] font-semibold tracking-[-0.02em] text-white">{project.name}</h3>
-  <p class="mt-4 max-w-[60ch] text-[16px] leading-[1.6] text-muted-dark">{project.description}</p>
+  <h3
+    class:list={[
+      'mt-6 text-[32px] leading-[1.15] font-semibold tracking-[-0.02em] text-white',
+      hero && 'md:text-[40px] md:leading-[1.1]',
+    ]}
+  >
+    {project.name}
+  </h3>
+  {project.role && <p class="mt-2 text-[15px] leading-[1.5] font-semibold text-cobalt-soft">{project.role}</p>}
+  <p class="mt-4 max-w-[60ch] text-[16px] leading-[1.6] text-muted-dark" data-description>{project.description}</p>
 
   <div class="mt-auto pt-8">
     {
