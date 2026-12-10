@@ -7,7 +7,7 @@
  * Hover lifts 2px with the spec's single shadow; no hover motion under prefers-reduced-motion.
  * `reveal` marks the card for the scroll reveal (data-reveal, see src/scripts/motion.ts).
  * `spotlight` adds a soft cobalt glow that follows the cursor and lights the border near it;
- * `tilt` (implies spotlight) also tilts the card up to 6deg toward the cursor. Both are driven
+ * `tilt` (implies spotlight) also tilts the card up to 3deg toward the cursor, under a light sheen. Both are driven
  * by src/scripts/interactions.ts through --spot-x/--spot-y and --tilt-x/--tilt-y.
  */
 import type { HTMLTag } from 'astro/types';
@@ -23,6 +23,8 @@ interface Props {
   spotlight?: boolean;
   /** 3D tilt toward the cursor, fine pointers only (src/scripts/interactions.ts). Implies spotlight. */
   tilt?: boolean;
+  /** Project slug, rendered as data-project; global.css keys the featured cards' view-transition names on it. */
+  project?: string;
   class?: string;
 }
 
@@ -34,6 +36,7 @@ const {
   reveal = false,
   spotlight = false,
   tilt = false,
+  project,
   class: className,
 } = Astro.props;
 ---
@@ -49,6 +52,7 @@ const {
   data-reveal={reveal ? '' : undefined}
   data-spotlight={spotlight || tilt ? '' : undefined}
   data-tilt={tilt ? '' : undefined}
+  data-project={project}
 >
   <slot />
 </Tag>
@@ -84,6 +88,15 @@ const {
     --spot-ring: rgb(123 150 255 / 0.9);
   }
 
+  /* Sheen: a small, brighter highlight right under the cursor on tilting cards, like light on a surface. */
+  [data-tilt] {
+    --spot-sheen: rgb(43 91 255 / 0.05);
+  }
+
+  [data-tilt].card-dark {
+    --spot-sheen: rgb(255 255 255 / 0.07);
+  }
+
   [data-spotlight]::before,
   [data-spotlight]::after {
     content: '';
@@ -97,11 +110,9 @@ const {
   [data-spotlight]::before {
     inset: 0;
     z-index: -1;
-    background: radial-gradient(
-      circle 320px at var(--spot-x, 50%) var(--spot-y, 50%),
-      var(--spot-glow),
-      transparent 70%
-    );
+    background:
+      radial-gradient(circle 140px at var(--spot-x, 50%) var(--spot-y, 50%), var(--spot-sheen, transparent), transparent 70%),
+      radial-gradient(circle 320px at var(--spot-x, 50%) var(--spot-y, 50%), var(--spot-glow), transparent 70%);
   }
 
   [data-spotlight]::after {

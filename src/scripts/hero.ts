@@ -12,7 +12,14 @@
  * CSS keeps the animated blocks hidden behind a failsafe rise that starts at 1.6s. This script
  * adds .hero-js, which cancels the failsafe and holds the blocks for GSAP. When the script arrives
  * after the failsafe has already revealed them, the entrance is skipped, so nothing ever
- * disappears once shown. Without JS, or under prefers-reduced-motion, everything is static.
+ * disappears once shown. Without JS, under prefers-reduced-motion, or after a language switch
+ * (Base.astro skips body.hero-ready), everything is static.
+ *
+ * Role scramble: once the headline has finished its entrance (GSAP on wider screens, CSS on phones),
+ * the first role on the status line resolves out of a monospaced character scramble, settling left to
+ * right into its own text within SCRAMBLE_MS. It runs once, after the headline and before the
+ * typewriter's first hold, so the three never overlap. The sizers reserve the line's width, so the
+ * scramble never reflows it. Skipped after a language switch and under reduced motion.
  *
  * Typewriter: after the entrance it deletes the first role (rendered statically by the server)
  * and types the next one, cycling through content.profile.roles. Screen readers get the full list
@@ -35,6 +42,12 @@ const DELETE_MS = 32;
 const HOLD_MS = 1900;
 const GAP_MS = 350;
 
+/** The first role settles into its final text within this many ms. */
+const SCRAMBLE_MS = 700;
+/** Each character keeps flickering for this share of SCRAMBLE_MS before it settles, left to right. */
+const SCRAMBLE_HOLD = 0.35;
+const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=<>/';
+
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 /** Phones run the entrance on CSS alone (Hero.astro); GSAP takes over from 600px up. */
 const phone = window.matchMedia('(max-width: 599.98px)');
@@ -53,10 +66,51 @@ const whenVisible = () =>
       })
     : Promise.resolve();
 
+/** Resolves when every CSS or GSAP animation on `elements` (the headline's entrance) has finished. */
+const animationsDone = (elements: Element[]) =>
+  Promise.all(
+    elements
+      .flatMap((el) => el.getAnimations({ subtree: true }))
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => undefined)),
+  );
+
+/**
+ * Scrambles the role in `output` into its own text: per frame, the settled prefix plus a random
+ * glyph for every unsettled character (spaces stay spaces). Under reduced motion it stops on the
+ * final text at once. Resolves with the final text shown.
+ */
+function scrambleRole(output: HTMLElement): Promise<void> {
+  const chars = [...(output.textContent ?? '')];
+  const settleAt = chars.map((_, i) => SCRAMBLE_HOLD + (1 - SCRAMBLE_HOLD) * (i / Math.max(1, chars.length - 1)));
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const frame = (now: number) => {
+      const t = reducedMotion.matches ? 1 : Math.min(1, (now - start) / SCRAMBLE_MS);
+      output.textContent = chars
+        .map((ch, i) => (settleAt[i] <= t || !ch.trim() ? ch : GLYPHS[Math.floor(Math.random() * GLYPHS.length)]))
+        .join('');
+      if (t < 1) requestAnimationFrame(frame);
+      else resolve();
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
 async function typewriter(root: HTMLElement) {
   const output = root.querySelector<HTMLElement>('[data-typewriter-text]');
   const roles = (root.dataset.roles ?? '').split('|').filter(Boolean);
   if (!output || roles.length < 2) return;
+
+  if (!document.documentElement.hasAttribute('data-lang-switch')) {
+    // After the headline: wait for its entrance (and the status line's) to finish, then scramble once.
+    const hero = root.closest('.hero');
+    await animationsDone(hero ? [...hero.querySelectorAll('.hero-title:not(.hero-intro), .hero-status')] : []);
+    await whenVisible();
+    root.dataset.scramble = 'running';
+    await scrambleRole(output);
+    root.dataset.scramble = 'done';
+  }
 
   root.classList.add('is-typing');
   let index = 0;

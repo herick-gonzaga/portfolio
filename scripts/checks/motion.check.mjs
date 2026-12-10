@@ -4,7 +4,7 @@
  *
  * - The expected sections are tagged: section headers, the About facts panel, the skills loop,
  *   project cards, impact cards and the contact block (groups for every card grid).
- * - With motion allowed: Lenis is on, elements below the fold start hidden 24px lower, elements
+ * - With motion allowed: Lenis is on, elements wholly below the fold start hidden 16px lower, elements
  *   already on screen are never hidden, reveals end in the untransformed final state and stay
  *   revealed, siblings in a group are staggered, data-reveal-delay delays, the bar is 2px cobalt
  *   at the top and tracks scroll progress, the wheel scrolls smoothly, and Lenis pauses while the
@@ -41,12 +41,12 @@ const readTags = (revealed, groups) => ({
 });
 
 const readState = () => {
-  const line = innerHeight * 0.88;
+  const line = innerHeight;
   const items = [...document.querySelectorAll('[data-reveal]')].map((el) => {
     const s = getComputedStyle(el);
     const pending = el.classList.contains('reveal-pending');
-    // A pending element is drawn 24px lower; its layout position is 24px higher.
-    const top = el.getBoundingClientRect().top - (pending ? 24 : 0);
+    // A pending element is drawn 16px lower; its layout position is 16px higher.
+    const top = el.getBoundingClientRect().top - (pending ? 16 : 0);
     return { pending, top, opacity: s.opacity, transform: s.transform };
   });
   const bar = document.querySelector('.scroll-progress');
@@ -152,11 +152,11 @@ async function checkMotion(t, browser, url, at) {
   t.ok(s.lenis, `${at}: Lenis smooth scrolling is on`);
   t.ok(s.items.some((i) => i.pending), `${at}: elements below the fold are armed`);
   t.ok(
-    s.items.filter((i) => i.pending).every((i) => i.opacity === '0' && i.transform === 'matrix(1, 0, 0, 1, 0, 24)'),
-    `${at}: armed elements start hidden, 24px lower`,
+    s.items.filter((i) => i.pending).every((i) => i.opacity === '0' && i.transform === 'matrix(1, 0, 0, 1, 0, 16)'),
+    `${at}: armed elements start hidden, 16px lower`,
     JSON.stringify(s.items.find((i) => i.pending)),
   );
-  t.ok(s.items.filter((i) => i.pending).every((i) => i.top > s.line), `${at}: only elements below the fold are armed`);
+  t.ok(s.items.filter((i) => i.pending).every((i) => i.top >= s.line), `${at}: only elements wholly below the fold are armed`);
   t.ok(s.items.filter((i) => !i.pending).every(final), `${at}: elements already on screen are never hidden`);
   t.ok(s.bar !== null, `${at}: scroll-progress bar is rendered`);
   if (s.bar) {

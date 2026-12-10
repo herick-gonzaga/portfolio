@@ -81,6 +81,44 @@ const personJsonLd = {
         </script>
       )
     }
+    {
+      /*
+       * Language switch only (LanguageSwitcher.astro stores sessionStorage["lang-scroll"]): hold the
+       * first render until the saved section is parsed, then scroll to the same relative position
+       * before anything paints, so the switch never flashes the top of the page. The web fonts are
+       * usually still swapping in at that point, so the position is set once more when they are
+       * ready, a few ms later and under the 220ms crossfade.
+       * data-lang-switch also tells the hero to skip its entrance. Hash in public/_headers. Kept
+       * unindented: inline head scripts ship as written and qa-audit caps them at 1 KB.
+       */
+<script is:inline>
+(function () {
+try {
+var d = JSON.parse(sessionStorage.getItem('lang-scroll') || 'null');
+sessionStorage.removeItem('lang-scroll');
+if (!d || d.path !== location.pathname) return;
+document.documentElement.setAttribute('data-lang-switch', '');
+if (d.hash) history.replaceState(history.state, '', location.pathname + location.search + d.hash);
+var l = document.createElement('link');
+l.rel = 'expect';
+l.href = '#' + d.id;
+l.setAttribute('blocking', 'render');
+document.head.appendChild(l);
+var go = function () {
+var s = document.getElementById(d.id), n = document.querySelector('[data-navbar]');
+if (!s || !n) return;
+var b = s.getBoundingClientRect();
+scrollTo({ top: scrollY + b.top + d.progress * b.height - n.getBoundingClientRect().bottom, behavior: 'instant' });
+};
+addEventListener('pagereveal', go, { once: true });
+document.addEventListener('DOMContentLoaded', function () {
+go();
+document.fonts.ready.then(go);
+}, { once: true });
+} catch (e) {}
+})();
+</script>
+    }
     <link rel="preload" href={instrumentSansLatin} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={jetbrainsMonoLatin} as="font" type="font/woff2" crossorigin />
     <!-- Fixed palette: the site does not follow prefers-color-scheme. -->

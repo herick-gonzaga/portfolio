@@ -66,7 +66,7 @@
  */
 .reveal-pending {
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(16px);
 }
 
 .reveal-pending,
@@ -191,4 +191,141 @@ a:focus-visible .link-underline {
 .magnetic.is-magnetized {
   transition-duration: var(--duration-hover), var(--duration-hover), var(--duration-hover), 180ms;
   transition-timing-function: ease-out;
+}
+
+/*
+ * Cross-document view transitions between /, /pt/ and /es/ (the language switch). Native CSS only:
+ * every navigation is a real page load, so no component script has to re-initialize, and browsers
+ * without support simply navigate. Off entirely under prefers-reduced-motion.
+ *
+ * - Persistent chrome: the navbar, the logo and the desktop language switcher keep their own
+ *   snapshots, so they hold still while the page underneath changes.
+ * - Page title (the hero H1): the old title fades out, the new one fades in rising 12px.
+ * - Featured project cards are named after their slug (project-<slug>), so each card morphs into
+ *   its counterpart on the target page. A new featured card needs a rule here.
+ * - Section content: the page itself crossfades in 220ms, and the section headers move to their
+ *   new positions with a 20ms stagger in page order.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+.vt-nav {
+  view-transition-name: site-nav;
+}
+.vt-logo {
+  view-transition-name: site-logo;
+}
+.vt-lang {
+  view-transition-name: site-lang;
+}
+.vt-title {
+  view-transition-name: page-title;
+}
+#projects [data-project='klick'] {
+  view-transition-name: project-klick;
+}
+#projects [data-project='meus-investimentos'] {
+  view-transition-name: project-meus-investimentos;
+}
+#about .vt-section {
+  view-transition-name: section-about;
+}
+#skills .vt-section {
+  view-transition-name: section-skills;
+}
+#projects .vt-section {
+  view-transition-name: section-projects;
+}
+#journey .vt-section {
+  view-transition-name: section-journey;
+}
+#impact .vt-section {
+  view-transition-name: section-impact;
+}
+
+::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+
+/* The chrome is identical on every locale: no crossfade, so nothing flickers. */
+::view-transition-old(site-nav),
+::view-transition-old(site-logo) {
+  display: none;
+}
+::view-transition-new(site-nav),
+::view-transition-new(site-logo) {
+  animation: none;
+}
+
+/* The title snaps to its new box; the old copy fades out, the new one fades up 12px. */
+::view-transition-group(page-title) {
+  animation: none;
+}
+::view-transition-old(page-title) {
+  animation: vt-fade-out 220ms ease-out both;
+}
+::view-transition-new(page-title) {
+  animation: vt-rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+::view-transition-old(page-title),
+::view-transition-new(page-title) {
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+::view-transition-group(section-about) {
+  animation-delay: 0ms;
+}
+::view-transition-group(section-skills) {
+  animation-delay: 20ms;
+}
+::view-transition-group(section-projects) {
+  animation-delay: 40ms;
+}
+::view-transition-group(section-journey) {
+  animation-delay: 60ms;
+}
+::view-transition-group(section-impact) {
+  animation-delay: 80ms;
+}
+::view-transition-old(section-about),
+::view-transition-new(section-about) {
+  animation-delay: 0ms;
+}
+::view-transition-old(section-skills),
+::view-transition-new(section-skills) {
+  animation-delay: 20ms;
+}
+::view-transition-old(section-projects),
+::view-transition-new(section-projects) {
+  animation-delay: 40ms;
+}
+::view-transition-old(section-journey),
+::view-transition-new(section-journey) {
+  animation-delay: 60ms;
+}
+::view-transition-old(section-impact),
+::view-transition-new(section-impact) {
+  animation-delay: 80ms;
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
