@@ -3,9 +3,12 @@
  * Brand: the "HG" square links back to the top; the name next to it opens the "Beyond the code"
  * panel (PersonalPanel.astro).
  * Sticky 72px navbar overlaying the hero. Transparent until 40px of scroll, then ink at 86%
- * with backdrop blur and a 1px ink-line border. Section anchors (≥900px) highlight the section
- * in view (aria-current="location", with a 2px underline that grows from the centre and
- * slides out when the section changes); below 900px a menu button opens a full-screen sheet with the switcher and 6 links.
+ * with backdrop blur and a 1px ink-line border. From 900px the bar holds three quiet elements,
+ * an even 32px apart: the About and Projects anchors, the language code and the "Get in touch"
+ * button, the only bordered element. An anchor highlights its section while in view
+ * (aria-current="location", with a 2px underline that grows from the centre and slides out when the
+ * section changes); in a section with no anchor nothing is highlighted. Below 900px a menu button
+ * opens a full-screen sheet with the switcher and 6 links (every section, then Contact).
  */
 import LanguageSwitcher from './LanguageSwitcher.astro';
 import Button from './ui/Button.astro';
@@ -20,7 +23,7 @@ const { locale } = Astro.props;
 const content = getContent(locale);
 const { nav } = content.ui;
 
-const anchors = [
+const sections = [
   { id: 'about', label: nav.about },
   { id: 'skills', label: nav.skills },
   { id: 'projects', label: nav.projects },
@@ -28,7 +31,9 @@ const anchors = [
   { id: 'impact', label: nav.impact },
 ] as const;
 
-const sheetLinks = [...anchors, { id: 'contact', label: nav.cta }];
+/** The desktop bar links two sections; the mobile sheet links all of them, then Contact. */
+const desktopAnchors = sections.filter(({ id }) => id === 'about' || id === 'projects');
+const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 ---
 
 <header
@@ -62,11 +67,11 @@ const sheetLinks = [...anchors, { id: 'contact', label: nav.cta }];
       </button>
     </div>
 
-    <div class="hidden items-center gap-5 md:flex lg:gap-8">
+    <div class="hidden items-center gap-8 md:flex">
       <nav aria-label={content.ui.navLabel}>
-        <ul class="flex items-center gap-4 lg:gap-7">
+        <ul class="flex items-center gap-8">
           {
-            anchors.map(({ id, label }) => (
+            desktopAnchors.map(({ id, label }) => (
               <li>
                 <a
                   href={`#${id}`}
@@ -80,7 +85,7 @@ const sheetLinks = [...anchors, { id: 'contact', label: nav.cta }];
           }
         </ul>
       </nav>
-      <LanguageSwitcher locale={locale} id="lang-desktop" />
+      <LanguageSwitcher locale={locale} id="lang-desktop" quiet />
       <Button variant="ghost-dark" size="sm" href="#contact" magnetic>{nav.cta}</Button>
     </div>
 

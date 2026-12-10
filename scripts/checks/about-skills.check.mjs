@@ -143,19 +143,19 @@ function checkLayout(t, m, at, width) {
 }
 
 async function checkActiveAnchor(t, page, at) {
-  for (const id of ['about', 'skills']) {
-    await page.eval((target) => document.getElementById(target).scrollIntoView({ behavior: 'instant' }), id);
-    const active = await page.waitFor(
-      (target) => document.querySelector(`header nav a[data-section="${target}"]`)?.getAttribute('aria-current') === 'location',
-      { args: [id], timeout: 2000 },
-    );
-    t.ok(active, `${at}: navbar marks "${id}" active when it is in view`);
-    const others = await page.eval(
-      (target) => [...document.querySelectorAll('header nav a[aria-current]')].map((a) => a.dataset.section).filter((s) => s !== target),
-      id,
-    );
-    t.eq(others, [], `${at}: only "${id}" is active`);
-  }
+  await page.eval(() => document.getElementById('about').scrollIntoView({ behavior: 'instant' }));
+  const active = await page.waitFor(
+    () => document.querySelector('header nav a[data-section="about"]')?.getAttribute('aria-current') === 'location',
+    { timeout: 2000 },
+  );
+  t.ok(active, `${at}: navbar marks "about" active when it is in view`);
+  const others = await page.eval(() => [...document.querySelectorAll('header nav a[aria-current]')].map((a) => a.dataset.section).filter((s) => s !== 'about'));
+  t.eq(others, [], `${at}: only "about" is active`);
+
+  // Skills has no desktop link: once it dominates, no desktop link is marked.
+  await page.eval(() => document.getElementById('skills').scrollIntoView({ behavior: 'instant' }));
+  const cleared = await page.waitFor(() => document.querySelectorAll('header nav a[aria-current]').length === 0, { timeout: 2000 });
+  t.ok(cleared, `${at}: no desktop link is marked while Skills, which has none, is in view`);
 }
 
 export default {

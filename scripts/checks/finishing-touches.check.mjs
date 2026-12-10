@@ -206,12 +206,23 @@ async function checkNavUnderline(t, browser, url, at) {
   const top = await page.eval(readUnderlines);
   t.ok(top.every((u) => u.scale === 0 && u.opacity === 0), `${at}: no underline while the hero is in view`, JSON.stringify(top));
 
+  // About and Projects have desktop links; Skills and Journey, after each of them, have none, so the
+  // underline leaves the previous link and no link is underlined.
   let previous;
-  for (const id of ['skills', 'projects', 'journey']) {
+  for (const id of ['about', 'skills', 'projects', 'journey']) {
     await page.eval((target) => {
       const el = document.getElementById(target);
       window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 72);
     }, id);
+    const linked = await page.eval((target) => document.querySelector(`header nav a[data-section="${target}"]`) !== null, id);
+    if (!linked) {
+      const cleared = await page.waitFor(() => document.querySelectorAll('header nav a[aria-current]').length === 0, { timeout: 3000 });
+      await sleep(500);
+      const lit = (await page.eval(readUnderlines)).filter((x) => x.scale !== 0 || x.opacity !== 0).map((x) => x.id);
+      t.ok(cleared && lit.length === 0, `${at}: underline leaves "${previous}" and no link is underlined while "${id}" is in view`, JSON.stringify(lit));
+      previous = null;
+      continue;
+    }
     const active = await page.waitFor(
       (target) => document.querySelector(`header nav a[data-section="${target}"]`)?.getAttribute('aria-current') === 'location',
       { args: [id], timeout: 3000 },
@@ -486,11 +497,12 @@ async function checkNavIntegration(t, browser, url, at) {
   const page = await browser.newPage({ width: 1440, height: 900 });
   await page.reducedMotion(false);
   await page.goto(url);
-  const toSkills = () =>
-    page.eval(() => window.scrollTo(0, document.getElementById('skills').getBoundingClientRect().top + scrollY - 72));
+  // Projects: a section with a desktop link.
+  const toProjects = () =>
+    page.eval(() => window.scrollTo(0, document.getElementById('projects').getBoundingClientRect().top + scrollY - 72));
   const active = () =>
-    page.waitFor(() => document.querySelector('header nav a[data-section="skills"]').getAttribute('aria-current') === 'location', { timeout: 3000 });
-  await toSkills();
+    page.waitFor(() => document.querySelector('header nav a[data-section="projects"]').getAttribute('aria-current') === 'location', { timeout: 3000 });
+  await toProjects();
   await active();
   await sleep(450);
   const trigger = '[data-lang-switcher]:has(#lang-desktop-menu) [data-lang-trigger]';
@@ -499,29 +511,30 @@ async function checkNavIntegration(t, browser, url, at) {
   await page.click(await page.center(trigger, { scroll: false }));
   await sleep(200);
   const open = await page.eval(() => !document.querySelector('#lang-desktop-menu').hidden);
-  let u = (await page.eval(readUnderlines)).find((x) => x.id === 'skills');
+  let u = (await page.eval(readUnderlines)).find((x) => x.id === 'projects');
   t.ok(open && u.scale === 1, `${at}: underline stays on the active link while the language menu is open`, JSON.stringify({ open, u }));
   const y0 = await page.eval(() => scrollY);
   await page.press('Escape');
   await sleep(100);
   const y1 = await page.eval(() => scrollY);
   t.ok(Math.abs(y1 - y0) < 2, `${at}: closing the language menu with Escape does not scroll the page`, `${y0} → ${y1}`);
-  u = (await page.eval(readUnderlines)).find((x) => x.id === 'skills');
+  u = (await page.eval(readUnderlines)).find((x) => x.id === 'projects');
   t.ok(u.scale === 1, `${at}: underline unaffected after closing the language menu`);
 
   for (const width of [1200, 900]) {
     await page.viewport(width);
     await page.reload();
-    await toSkills();
+    await toProjects();
     await active();
     await sleep(450);
-    const on = (await page.eval(readUnderlines)).find((x) => x.id === 'skills');
+    const on = (await page.eval(readUnderlines)).find((x) => x.id === 'projects');
     t.ok(on.scale === 1 && Math.abs(on.width - on.linkWidth) < 0.5, `${at} @${width}: underline matches the label width`, JSON.stringify(on));
   }
 
   await page.viewport(390);
   await page.reload();
-  await toSkills();
+  // The sheet still links every section, Skills included.
+  await page.eval(() => window.scrollTo(0, document.getElementById('skills').getBoundingClientRect().top + scrollY - 72));
   await page.waitFor(() => document.querySelector('[data-sheet-link][data-section="skills"]').getAttribute('aria-current') === 'location', { timeout: 3000 });
   await page.click(await page.center('[data-menu-open]', { scroll: false }));
   await sleep(150);
