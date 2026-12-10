@@ -62,7 +62,7 @@ const introParts =
           </span>
         </span>
       </p>
-      <h1 class="hero-title vt-title mt-6 max-w-h1 text-h1 font-semibold text-white">{profile.headline}</h1>
+      <h1 class="hero-title vt-title tech-text mt-6 max-w-h1 text-h1 font-semibold text-white" data-tech-text>{profile.headline}</h1>
       <p class="hero-title hero-intro mt-6 max-w-[56ch] text-body-lg text-muted-dark">
         {
           introParts ? (
@@ -117,6 +117,8 @@ const introParts =
   // the Contact heading (all skipped under reduced motion).
   import '../scripts/hero';
   import '../scripts/constellation';
+  // Tech text on the headline (fine pointers, motion allowed), after the entrance.
+  import '../scripts/tech-text';
 </script>
 
 <style>
@@ -259,6 +261,30 @@ const introParts =
     justify-self: start;
     padding-right: 0.72em;
     background: linear-gradient(var(--color-cobalt-soft), var(--color-cobalt-soft)) no-repeat right center / 0.6em 1.15em;
+  }
+
+  /*
+   * Tech text (src/scripts/tech-text.ts): the canvas overlays the H1 with 48px of bleed for the
+   * selection frame and its label. Once it has drawn the headline, the DOM text turns transparent
+   * but stays in place (accessible name, SEO, layout).
+   */
+  .tech-text {
+    --tech-text-ink: #ffffff;
+    --tech-text-accent: var(--color-cobalt-soft);
+    position: relative;
+  }
+
+  .tech-text :global(.tech-text-canvas) {
+    position: absolute;
+    top: -48px;
+    left: -48px;
+    display: block;
+    pointer-events: none;
+  }
+
+  .tech-text[data-tech-text='ready'] {
+    color: transparent;
+    user-select: none;
   }
 
   /* The diagram paints above the constellation canvas (inserted before it by the script). */

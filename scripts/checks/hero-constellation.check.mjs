@@ -272,7 +272,8 @@ async function checkEntrance(t, browser, url, route) {
     const hero = document.getElementById('top');
     const h1 = hero.querySelector('h1');
     return {
-      children: h1.children.length,
+      // The tech-text canvas (src/scripts/tech-text.ts) is prepended to the H1 once the entrance ends.
+      children: [...h1.children].filter((el) => el.tagName !== 'CANVAS').length,
       text: h1.textContent,
       styles: [...hero.querySelectorAll('.hero-status, .hero-title, .hero-ctas')].map((el) => [getComputedStyle(el).opacity, getComputedStyle(el).transform]),
     };
