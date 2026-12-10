@@ -3,7 +3,10 @@
  */
 import { TOKENS, normalize } from './lib/context.mjs';
 
+/** Every section, as linked from the mobile sheet. */
 const anchorIds = ['about', 'skills', 'projects', 'journey', 'impact'];
+/** The desktop bar links two of them. */
+const desktopIds = ['about', 'projects'];
 
 async function checkHead(t, page, route) {
   const head = await page.eval(() => {
@@ -41,6 +44,15 @@ async function checkNavbar(t, page, route) {
       const brand = row.firstElementChild.getBoundingClientRect();
       const cluster = row.children[1].getBoundingClientRect();
       const vw = document.documentElement.clientWidth;
+      // The bar's elements in order: the links, the language code, the contact button.
+      const trigger = header.querySelector('[data-lang-trigger]');
+      const items = [...links, trigger, row.children[1].lastElementChild];
+      const boxes = items.map((el) => el.getBoundingClientRect());
+      const bordered = [...row.children[1].querySelectorAll('*')].filter((el) => {
+        const s = getComputedStyle(el);
+        return el.offsetParent !== null && parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none';
+      });
+      const ts = getComputedStyle(trigger);
       return {
         height: header.getBoundingClientRect().height,
         position: style.position,
@@ -52,11 +64,24 @@ async function checkNavbar(t, page, route) {
         clusterRight: cluster.right,
         vw,
         rowOverflow: row.scrollWidth - row.clientWidth,
+        gaps: boxes.slice(1).map((b, i) => Math.round(b.left - boxes[i].right)),
+        bordered: bordered.map((el) => el.textContent.trim()),
+        trigger: {
+          flag: trigger.querySelector('svg') !== null,
+          text: trigger.textContent.trim(),
+          border: ts.borderTopWidth,
+          background: ts.backgroundColor,
+          mono: ts.fontFamily.includes('JetBrains Mono'),
+          color: ts.color,
+        },
       };
     });
     t.eq([m.height, m.position], [TOKENS.navHeight, 'sticky'], `${at}: navbar is a 72px sticky bar`);
     t.eq([m.scrolled, m.background], [false, 'rgba(0, 0, 0, 0)'], `${at}: navbar is transparent at the top`);
-    t.eq(m.links.map((l) => [l.id, l.label]), anchorIds.map((id) => [id, nav[id]]), `${at}: desktop anchors and labels`);
+    t.eq(m.links.map((l) => [l.id, l.label]), desktopIds.map((id) => [id, nav[id]]), `${at}: desktop anchors are About and Projects`);
+    t.eq(m.trigger, { flag: false, text: route.locale.toUpperCase(), border: '0px', background: TOKENS.transparent, mono: true, color: TOKENS.mutedDark }, `${at}: language trigger is the mono code alone, unboxed, muted like the links`);
+    t.eq(m.bordered, [nav.cta], `${at}: the contact button is the only bordered element`);
+    t.eq(m.gaps, [32, 32, 32], `${at}: links, language code and button sit an even 32px apart`);
     t.ok(m.links.every((l) => l.visible) && !m.menuVisible, `${at}: desktop anchors shown, menu button hidden`);
     t.ok(!m.overlap && m.rowOverflow <= 0 && m.clusterRight <= m.vw, `${at}: nav items fit the bar without overlap`, JSON.stringify(m));
   }

@@ -1,8 +1,10 @@
 ---
 /**
- * Locale switcher: a 40px ghost-dark trigger (flag + locale code) and a 160px dropdown of links
- * to the other locale routes. Below 900px (the mobile sheet) trigger and options are 44px touch
- * targets. The script keeps the current #hash on the target URL,
+ * Locale switcher: a trigger and a 160px dropdown of links to the other locale routes. The mobile
+ * sheet's trigger is a ghost-dark box (flag + locale code); the desktop navbar's is `quiet`: only
+ * the code, in mono, styled like the nav links (muted, white on hover and while open, the same
+ * focus ring) with no border or background. Below 900px (the mobile sheet) trigger and options
+ * are 44px touch targets. The script keeps the current #hash on the target URL,
  * remembers the choice in localStorage.lang, and supports Esc, outside click and arrow keys.
  * Rendered twice (desktop navbar and mobile sheet), so every id derives from `id`.
  * It is a disclosure (aria-expanded + aria-controls) of plain links, not a listbox, and the
@@ -19,9 +21,11 @@ interface Props {
   id: string;
   /** Which edge of the trigger the dropdown aligns to. */
   align?: 'start' | 'end';
+  /** Desktop navbar: the locale code alone, like a nav link (no flag, border or background). */
+  quiet?: boolean;
 }
 
-const { locale, id, align = 'end' } = Astro.props;
+const { locale, id, align = 'end', quiet = false } = Astro.props;
 const content = getContent(locale);
 const flags = { US, BR, ES } as const;
 const CurrentFlag = flags[locales.find((l) => l.code === locale)!.country];
@@ -31,13 +35,18 @@ const menuId = `${id}-menu`;
 <div class:list={['relative', id === 'lang-desktop' && 'vt-lang']} data-lang-switcher>
   <button
     type="button"
-    class="inline-flex h-touch items-center md:h-10 gap-2 rounded-button border border-ink-border px-3 font-mono text-mono text-white transition-colors duration-hover ease-out hover:border-muted-dark hover:bg-ink-surface"
+    class:list={[
+      'inline-flex items-center font-mono text-mono transition-colors duration-hover ease-out',
+      quiet
+        ? 'h-10 cursor-pointer rounded-[4px] text-muted-dark hover:text-white aria-expanded:text-white'
+        : 'h-touch gap-2 rounded-button border border-ink-border px-3 text-white hover:border-muted-dark hover:bg-ink-surface md:h-10',
+    ]}
     aria-label={`${content.ui.language} ${locale.toUpperCase()}`}
     aria-expanded="false"
     aria-controls={menuId}
     data-lang-trigger
   >
-    <CurrentFlag />
+    {!quiet && <CurrentFlag />}
     <span>{locale.toUpperCase()}</span>
   </button>
   <ul
