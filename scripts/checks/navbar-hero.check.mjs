@@ -323,9 +323,10 @@ async function checkHero(t, page, route) {
 
 async function checkHeroMotion(t, browser, url, at) {
   const read = (page) => page.eval(() => [...document.querySelectorAll('.hero-status, .hero-title, .hero-ctas')].map((el) => getComputedStyle(el).opacity));
-  const page = await browser.newPage();
+  // A first visit: the intro plays for 2.8s and the hero entrance starts at 2300ms.
+  const page = await browser.newPage({ intro: true });
   await page.goto(url);
-  const done = await page.waitFor(() => [...document.querySelectorAll('.hero-status, .hero-title, .hero-ctas')].every((el) => getComputedStyle(el).opacity === '1'), { timeout: 3000 });
+  const done = await page.waitFor(() => [...document.querySelectorAll('.hero-status, .hero-title, .hero-ctas')].every((el) => getComputedStyle(el).opacity === '1'), { timeout: 5300 });
   t.ok(done, `${at}: hero load sequence ends fully visible`);
   t.ok(await page.eval(() => document.body.classList.contains('hero-ready')), `${at}: hero sequence is armed`);
   await page.reducedMotion(true);

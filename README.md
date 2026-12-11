@@ -91,6 +91,7 @@ The visual system ("Signal") is documented in [`docs/DESIGN_SPEC.md`](docs/DESIG
 
 - `dist/` is served with the headers from `dist/_headers` (copied from `public/_headers`), so pages load under the production Content-Security-Policy. A path with no file gets the nearest `404.html` with status 404, as on Cloudflare Pages. Every check file also asserts that it caused no CSP violation, and `cloudflare.check.mjs` asserts that the CSP's `script-src` hashes match the inline scripts in the built pages.
 - Requires Google Chrome or Chromium. Set `CHROME_PATH` if it isn't in a standard location. There are no npm dependencies: the driver talks to Chrome over the DevTools protocol (`scripts/checks/lib/browser.mjs`).
+- Every page a check opens marks the first-visit intro as already seen (`sessionStorage["intro-seen"]`), so it lands straight on the site. `browser.newPage({ intro: true })` opens a real first visit instead: `intro.check.mjs` and the hero entrance timing checks use it.
 - `node scripts/checks/run.mjs <filter>` runs only the check files whose name contains `<filter>`, against the existing `dist/`.
 - Each check file default-exports `{ name, run({ browser, baseUrl, routes, t }) }` and records assertions with `t.ok`, `t.eq`, `t.near` and `t.note`.
 - `contact-seo` and `projects` fail on any link in their section that points at the `#projects` placeholder or returns 404 (`scripts/checks/lib/links.mjs`). External links are requested over the network, once per run. Other error statuses and network failures are only printed as notes.

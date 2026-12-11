@@ -58,6 +58,8 @@ const personJsonLd = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {/* Before the inline scripts: the intro gate below reads it. */}
+    {noindex && <meta name="robots" content="noindex" />}
     {
       /*
        * First visit to "/" only: send pt/es browsers to their locale before anything paints.
@@ -88,34 +90,43 @@ const personJsonLd = {
        * before anything paints, so the switch never flashes the top of the page. The web fonts are
        * usually still swapping in at that point, so the position is set once more when they are
        * ready, a few ms later and under the 220ms crossfade.
-       * data-lang-switch also tells the hero to skip its entrance. Hash in public/_headers. Kept
-       * unindented: inline head scripts ship as written and qa-audit caps them at 1 KB.
+       * data-lang-switch also tells the hero to skip its entrance.
+       *
+       * First-visit intro gate (src/scripts/intro.ts): adds html.intro on the first page of a browser
+       * session (sessionStorage["intro-seen"], set by the intro once it starts), never after a
+       * language switch, under prefers-reduced-motion or on a noindex page (the 404s). Set here,
+       * before first paint, so the overlay covers the page from the first frame; without JS the
+       * class never exists and neither does the overlay.
+       *
+       * Hash in public/_headers. Kept unindented: inline head scripts ship as written and qa-audit
+       * caps them at 1 KB.
        */
 <script is:inline>
 (function () {
 try {
-var d = JSON.parse(sessionStorage.getItem('lang-scroll') || 'null');
-sessionStorage.removeItem('lang-scroll');
+var S = sessionStorage, D = document, h = D.documentElement, d = JSON.parse(S.getItem('lang-scroll'));
+S.removeItem('lang-scroll');
+if (!d && !S.getItem('intro-seen') && !matchMedia('(prefers-reduced-motion:reduce)').matches && !D.querySelector('[name=robots]')) h.classList.add('intro');
 if (!d || d.path !== location.pathname) return;
-document.documentElement.setAttribute('data-lang-switch', '');
-if (d.hash) history.replaceState(history.state, '', location.pathname + location.search + d.hash);
-var l = document.createElement('link');
+h.dataset.langSwitch = '';
+if (d.hash) history.replaceState(history.state, '', d.hash);
+var l = D.createElement('link');
 l.rel = 'expect';
 l.href = '#' + d.id;
 l.setAttribute('blocking', 'render');
-document.head.appendChild(l);
+D.head.append(l);
 var go = function () {
-var s = document.getElementById(d.id), n = document.querySelector('[data-navbar]');
+var s = D.getElementById(d.id), n = D.querySelector('[data-navbar]');
 if (!s || !n) return;
 var b = s.getBoundingClientRect();
 scrollTo({ top: scrollY + b.top + d.progress * b.height - n.getBoundingClientRect().bottom, behavior: 'instant' });
 };
 addEventListener('pagereveal', go, { once: true });
-document.addEventListener('DOMContentLoaded', function () {
+D.addEventListener('DOMContentLoaded', function () {
 go();
-document.fonts.ready.then(go);
-}, { once: true });
-} catch (e) {}
+D.fonts.ready.then(go);
+});
+} catch {}
 })();
 </script>
     }
@@ -126,7 +137,6 @@ document.fonts.ready.then(go);
     <meta name="theme-color" content="#0F1420" />
     <title>{title}</title>
     <meta name="description" content={content.meta.description} />
-    {noindex && <meta name="robots" content="noindex" />}
     {!noindex && <link rel="canonical" href={canonical} />}
     {!noindex && alternates.map(({ hreflang, href }) => <link rel="alternate" hreflang={hreflang} href={href} />)}
     <meta name="generator" content={Astro.generator} />

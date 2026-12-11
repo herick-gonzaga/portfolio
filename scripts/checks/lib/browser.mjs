@@ -126,6 +126,12 @@ export class Page {
     });
   }
 
+  /** Marks the intro as seen for every document loaded after this call (sessionStorage "intro-seen"). */
+  skipIntro() {
+    const source = `try { sessionStorage.setItem('intro-seen', '1'); } catch (e) {}`;
+    return this.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  }
+
   /** Sets navigator.language(s) for documents loaded after this call. */
   setLanguage(language) {
     const source = `(() => {
@@ -262,13 +268,18 @@ export class Browser {
     this.cspViolations = [];
   }
 
-  /** A new page in a fresh browser context (empty storage). `language` sets navigator.language. */
-  async newPage({ width = 1440, height = 900, language = 'en-US' } = {}) {
+  /**
+   * A new page in a fresh browser context (empty storage). `language` sets navigator.language.
+   * The first-visit intro (src/scripts/intro.ts) is marked as already seen, so pages open straight
+   * on the site; pass `intro: true` for a real first visit, intro included.
+   */
+  async newPage({ width = 1440, height = 900, language = 'en-US', intro = false } = {}) {
     const { browserContextId } = await this.connection.send('Target.createBrowserContext');
     const { targetId } = await this.connection.send('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await this.connection.send('Target.attachToTarget', { targetId, flatten: true });
     const page = new Page(this.connection, sessionId, browserContextId, this.cspViolations);
     await page.init({ width, height, language });
+    if (!intro) await page.skipIntro();
     return page;
   }
 

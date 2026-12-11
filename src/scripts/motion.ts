@@ -20,6 +20,8 @@
  * elements sit below the fold, and where their triggers fall, depend on the final text layout.
  * Smooth scrolling starts right away. <html data-motion="ready"> marks the end of setup.
  *
+ * On a first visit Lenis is created only when the intro releases the page (src/scripts/intro-state.ts).
+ *
  * Under prefers-reduced-motion none of this runs, and GSAP and Lenis are never downloaded: native
  * scrolling, every element static, no bar. With motion allowed they are dynamic imports (code-split
  * chunks shared with the other motion scripts), so they never sit in the page's initial module
@@ -29,6 +31,7 @@ import type Lenis from 'lenis';
 import type { gsap as GSAP } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerType } from 'gsap/ScrollTrigger';
 import { fontsReady } from './fonts';
+import { introEntered } from './intro-state';
 import { setLenis } from './scroll';
 import type { initStory as InitStory } from './story';
 
@@ -177,7 +180,8 @@ if (!reducedMotion) {
       const SplitText = splitTextModule.SplitText;
       const initStory: typeof InitStory = storyModule.initStory;
       gsap.registerPlugin(ScrollTrigger, SplitText);
-      if (lenisModule) initSmoothScroll(lenisModule.default);
+      // Smooth scrolling never starts during the first-visit intro: only once it releases the page.
+      if (lenisModule) void introEntered.then(() => initSmoothScroll(lenisModule.default));
       return fonts.then(() => {
         const claimed = initStory({ gsap, ScrollTrigger, SplitText, smooth: wheel, ease: REVEAL_EASE });
         initReveal(claimed);
