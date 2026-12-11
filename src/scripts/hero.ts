@@ -8,6 +8,9 @@
  * page's LCP text) is not part of it: it fades up on CSS alone (Hero.astro, .hero-intro), so it
  * never waits for JS. Below 600px the whole entrance is CSS and this script only types.
  *
+ * First visit: the entrance waits for the intro (src/scripts/intro.ts) and starts with its enter
+ * step, at 2300ms or when the visitor skips it, never earlier. See holdForIntro for the CSS side.
+ *
  * Hiding before first paint: the inline script in Hero.astro adds body.hero-ready, and the hero
  * CSS keeps the animated blocks hidden behind a failsafe rise that starts at 1.6s. This script
  * adds .hero-js, which cancels the failsafe and holds the blocks for GSAP. When the script arrives
@@ -28,6 +31,7 @@
 import type { gsap as GSAP } from 'gsap';
 import type { SplitText as SplitTextType } from 'gsap/SplitText';
 import { fontsReady } from './fonts';
+import { ENTER_AT, introActive, introEntered, introEnteredAt } from './intro-state';
 
 /*
  * GSAP + SplitText are imported only when the entrance actually plays (motion allowed, copy still
@@ -159,14 +163,37 @@ function entrance(hero: HTMLElement): Promise<void> {
       .set(title, { opacity: 1 })
       .from(split.lines, { yPercent: 115, duration: 0.95, ease: 'power4.out', stagger: 0.11 })
       .fromTo(status, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.55 }, 0.5)
-      .fromTo(ctas, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.09 }, 0.65);
+      // On a first visit the CTAs and chips only rise (Hero.astro, hero-rise-solid): their text keeps
+      // full contrast through the entrance.
+      .fromTo(
+        ctas,
+        { opacity: introActive ? 1 : 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.6, stagger: 0.09 },
+        0.65,
+      );
   });
+}
+
+/**
+ * First visit: the CSS entrance (phones) and the CSS failsafe wait for the intro, their delays in
+ * Hero.astro shifted by ENTER_AT. A CSS delay counts from when the style first applied, a little after
+ * navigation start, so pin each animation's start to the intro's clock (startTime 0 is navigation
+ * start, like performance.now()), then move it earlier if the visitor skips the intro.
+ */
+function holdForIntro(hero: HTMLElement) {
+  const pin = (startTime: number) =>
+    hero
+      .querySelectorAll('.hero-status, .hero-title:not(.hero-intro), .hero-ctas')
+      .forEach((el) => el.getAnimations().forEach((a) => a instanceof CSSAnimation && (a.startTime = startTime)));
+  pin(0);
+  void introEntered.then(() => pin(introEnteredAt() - ENTER_AT));
 }
 
 async function init() {
   const hero = document.getElementById('top');
   if (!hero || reducedMotion.matches) return;
   const typing = hero.querySelector<HTMLElement>('[data-typewriter]');
+  if (introActive) holdForIntro(hero);
 
   // Take over only while the CSS failsafe still hides the hero copy.
   const status = hero.querySelector<HTMLElement>('.hero-status');
@@ -175,7 +202,13 @@ async function init() {
   if (hidden) {
     hero.classList.add('hero-js');
     try {
-      const [gsapModule, splitModule] = await Promise.all([import('gsap'), import('gsap/SplitText'), fontsReady()]);
+      // On a first visit the entrance starts with the intro's enter step (2300ms, or a skip).
+      const [gsapModule, splitModule] = await Promise.all([
+        import('gsap'),
+        import('gsap/SplitText'),
+        fontsReady(),
+        introEntered,
+      ]);
       gsap = gsapModule.gsap;
       SplitText = splitModule.SplitText;
       gsap.registerPlugin(SplitText);

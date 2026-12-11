@@ -21,10 +21,14 @@
 import { sleep } from './lib/browser.mjs';
 import { normalize } from './lib/context.mjs';
 
-/** Records the H1 split and the copy's opacity on every frame for the first 3.5s after load. */
+/**
+ * Records the H1 split and the copy's opacity on every frame for the first 6s after navigation
+ * start (t is performance.now(), the intro's clock). The entrance checks open a first visit, so the
+ * intro plays first and the entrance starts at 2300ms (src/scripts/intro-state.ts).
+ */
 const TRACE = `(() => {
   window.__heroTrace = [];
-  const start = performance.now();
+  const start = 0;
   const sample = () => {
     const hero = document.getElementById('top');
     const h1 = hero && hero.querySelector('h1');
@@ -45,9 +49,10 @@ const TRACE = `(() => {
         typing: hero.querySelector('[data-typewriter]').classList.contains('is-typing'),
         status: opacity('.hero-status'),
         ctas: opacity('.hero-ctas'),
+        ctasY: new DOMMatrix(getComputedStyle(hero.querySelector('.hero-ctas')).transform).f,
       });
     }
-    if (performance.now() - start < 3500) requestAnimationFrame(sample);
+    if (performance.now() - start < 6000) requestAnimationFrame(sample);
   };
   requestAnimationFrame(sample);
 })();`;
@@ -232,11 +237,11 @@ async function checkConstellation(t, browser, url, route) {
 async function checkEntrance(t, browser, url, route) {
   const at = `${route.path} entrance`;
   const { profile } = route.content;
-  const page = await browser.newPage({ width: 1440, height: 900 });
+  const page = await browser.newPage({ width: 1440, height: 900, intro: true });
   await page.reducedMotion(false);
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACE });
   await page.goto(url);
-  await sleep(3600);
+  await sleep(6100);
   const trace = await page.eval(() => window.__heroTrace);
   // Frames where the split H1 is on screen (the split happens one frame before the H1 is shown).
   const split = trace.filter((f) => f.lines.length > 0 && f.h1 > 0);
@@ -249,8 +254,13 @@ async function checkEntrance(t, browser, url, route) {
     t.ok(settledAt.every((v, i) => Number.isFinite(v) && (i === 0 || v > settledAt[i - 1])), `${at}: lines rise one after another`, JSON.stringify(settledAt.map(Math.round)));
     const firstMove = split.find((f) => f.lines[0] < split[0].lines[0] - 0.01)?.t ?? 0;
     const statusAt = trace.find((f) => f.status > 0.05)?.t ?? Infinity;
-    const ctasAt = trace.find((f) => f.ctas > 0.05)?.t ?? Infinity;
+    // A first visit: the CTAs rise at full opacity (Hero.astro, hero-rise-solid), so they are timed by
+    // their rise: the first frame after the headline starts moving that they have left GSAP's 16px
+    // start offset (before the takeover the CSS failsafe holds them 12px low).
+    const ctasAt = trace.find((f) => f.t > firstMove && f.ctasY > 0 && f.ctasY < 15.5)?.t ?? Infinity;
     t.ok(statusAt > firstMove && ctasAt >= statusAt, `${at}: status line and CTAs follow the headline`, JSON.stringify({ firstMove, statusAt, ctasAt }));
+    const shownAt = split[0].t;
+    t.ok(shownAt >= 2300 && shownAt < 2300 + 250, `${at}: first visit, the entrance starts with the intro's enter step at 2300ms`, `${Math.round(shownAt)}ms`);
     t.note(`${at}: lines settle at ${settledAt.map(Math.round).join('/')}ms, status from ${Math.round(statusAt)}ms, CTAs from ${Math.round(ctasAt)}ms`);
   }
   // Role scramble: strictly after the headline settles, within 700ms, then the typewriter.
@@ -287,12 +297,12 @@ async function checkEntrance(t, browser, url, route) {
 /** Phones: the headline settles on CSS; the role scramble must start only once that animation ended. */
 async function checkPhoneScramble(t, browser, url, route) {
   const at = `${route.path} @390 role scramble`;
-  const page = await browser.newPage({ width: 390, height: 844 });
+  const page = await browser.newPage({ width: 390, height: 844, intro: true });
   await page.reducedMotion(false);
   await page.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `(() => {
       window.__phone = { headlineDone: null, from: null, to: null };
-      const start = performance.now();
+      const start = 0;
       const tick = () => {
         const h1 = document.querySelector('#top h1');
         const role = document.querySelector('[data-typewriter]');
@@ -300,16 +310,17 @@ async function checkPhoneScramble(t, browser, url, route) {
         if (h1 && window.__phone.headlineDone === null && document.body.classList.contains('hero-ready') && h1.getAnimations().length === 0 && now > 50) window.__phone.headlineDone = now;
         if (role && role.dataset.scramble === 'running' && window.__phone.from === null) window.__phone.from = now;
         if (role && role.dataset.scramble === 'done' && window.__phone.to === null) window.__phone.to = now;
-        if (now < 3500) requestAnimationFrame(tick);
+        if (now < 6000) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     })();`,
   });
   await page.goto(url);
-  await sleep(3600);
+  await sleep(6100);
   const p = await page.eval(() => window.__phone);
   t.ok(p.from !== null && p.headlineDone !== null && p.from >= p.headlineDone, `${at}: starts only after the headline's CSS entrance ends`, JSON.stringify(p));
   t.ok(p.to !== null && p.to - p.from <= 750, `${at}: settles within 700ms`, JSON.stringify(p));
+  t.ok(p.headlineDone !== null && p.headlineDone >= 2300 + 700, `${at}: first visit, the CSS headline entrance (700ms) starts at 2300ms`, JSON.stringify(p));
   t.eq(page.errors, [], `${at}: no page errors`);
   await page.close();
 }

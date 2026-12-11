@@ -113,6 +113,8 @@ const introParts =
 </section>
 
 <script>
+  // First-visit intro (glitch field, then the name), above the page; no-op on later pages.
+  import '../scripts/intro';
   // Entrance + typewriter, and the constellation canvases: this hero's and the small one behind
   // the Contact heading (all skipped under reduced motion).
   import '../scripts/hero';
@@ -209,6 +211,60 @@ const introParts =
 
     :global(.hero-ready) .hero-ctas + .hero-ctas {
       animation-delay: 480ms;
+    }
+  }
+
+  /*
+   * First visit (html.intro, src/scripts/intro.ts): the entrance waits for the intro's enter step at
+   * 2300ms (ENTER_AT in src/scripts/intro-state.ts), so every delay above gains 2300ms. hero.ts pins
+   * these animations to the intro's clock and moves them earlier when the visitor skips the intro.
+   * The intro paragraph (LCP text) keeps its timing: it is painted from the first frame, behind the
+   * overlay.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.intro) :global(.hero-ready) .hero-status,
+    :global(html.intro) :global(.hero-ready) .hero-title:not(.hero-intro),
+    :global(html.intro) :global(.hero-ready) .hero-ctas {
+      animation-delay: 3900ms;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) and (max-width: 599.98px) {
+    :global(html.intro) :global(.hero-ready) .hero-title:not(.hero-intro) {
+      animation-delay: 2300ms;
+    }
+
+    :global(html.intro) :global(.hero-ready) .hero-status {
+      animation-delay: 2600ms;
+    }
+
+    :global(html.intro) :global(.hero-ready) .hero-ctas {
+      animation-delay: 2700ms;
+    }
+
+    :global(html.intro) :global(.hero-ready) .hero-ctas + .hero-ctas {
+      animation-delay: 2780ms;
+    }
+  }
+
+  /*
+   * First visit: the CTA row and the chip list rise into place at full opacity instead of fading in.
+   * Their text keeps its contrast at every frame of the entrance, which now runs while Lighthouse's audits read
+   * the page (a first visit is what Lighthouse measures). hero.ts does the same on the GSAP path.
+   */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.intro) :global(.hero-ready) .hero:not(.hero-js) .hero-ctas {
+      animation-name: hero-rise-solid;
+    }
+
+    :global(html.intro) .hero.hero-js:not(.hero-entered) .hero-ctas {
+      opacity: 1;
+    }
+  }
+
+  @keyframes hero-rise-solid {
+    from {
+      transform: translateY(12px);
     }
   }
 

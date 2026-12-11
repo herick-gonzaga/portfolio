@@ -155,6 +155,66 @@
 }
 
 /*
+ * First-visit intro (src/scripts/intro.ts, timing in src/scripts/intro-state.ts). html.intro is set
+ * before first paint by the inline script in src/layouts/Base.astro, so without JS none of this
+ * applies. Until the module has inserted its canvas (html.intro-live), an ink backdrop covers the
+ * page, which is laid out and painted normally underneath. If the module never runs, the backdrop
+ * fades out on its own when the page would have been revealed. Above every layer, the target cursor
+ * (z-index 100) included.
+ *
+ * Scrolling is locked until the enter step (html.intro-enter). The gutter stays reserved, so the
+ * lock and its release never shift the layout.
+ */
+html.intro {
+  scrollbar-gutter: stable;
+}
+
+html.intro:not(.intro-enter) {
+  overflow: hidden;
+}
+
+html.intro:not(.intro-live, .intro-done)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: var(--color-ink);
+  pointer-events: none;
+  animation: intro-backdrop-out 500ms ease-out 2300ms forwards;
+}
+
+html.intro.intro-enter::after {
+  animation-delay: 0ms;
+}
+
+@keyframes intro-backdrop-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.intro-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-ink);
+  /* Touches on the overlay never scroll the page (iOS ignores overflow: hidden on html). */
+  touch-action: none;
+  user-select: none;
+  transition: background-color 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Enter step: the background turns transparent over ENTER_MS and clicks reach the page. */
+html.intro-enter .intro-canvas {
+  background-color: rgb(15 20 32 / 0);
+  pointer-events: none;
+}
+
+/*
  * Animated underline for inline text links: a 1px currentColor line under the label that draws
  * left-to-right on hover or keyboard focus (and retracts the same way). Put the class on a span
  * around the link's text so a trailing icon is not underlined. Instant under reduced motion.

@@ -3,7 +3,7 @@
 #
 # script-src allows inline scripts only by hash:
 #   sha256-DOAbO…  locale redirect in src/layouts/Base.astro (rendered on / only)
-#   sha256-D7FNo…  language-switch scroll restore in src/layouts/Base.astro (every page)
+#   sha256-8mMjB…  language-switch scroll restore and first-visit intro gate in src/layouts/Base.astro (every page)
 #   sha256-puvZo…  hero-ready flag in src/components/Hero.astro
 # Editing either script changes its hash. scripts/checks/cloudflare.check.mjs fails and prints the
 # new value, which then has to be pasted here.
@@ -13,7 +13,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-DOAbO5EA4CYVs2gsq+aL+Mr+xcl+3nGOUDte7sRVLHw=' 'sha256-D7FNo4GNyAfIs+uAgKWK3wL+nAO8KV7Q7zYfDbcJ6RY=' 'sha256-puvZosnrr9NencRl3bCnYoIaQUxFpeDTdTFNY929/m8='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-DOAbO5EA4CYVs2gsq+aL+Mr+xcl+3nGOUDte7sRVLHw=' 'sha256-8mMjBIgQKi/nFa8AnQWfNUa8zD12V0YF6ut+H59FGKo=' 'sha256-puvZosnrr9NencRl3bCnYoIaQUxFpeDTdTFNY929/m8='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
