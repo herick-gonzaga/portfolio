@@ -1,7 +1,7 @@
 /**
  * "Beyond the code" panel (PersonalPanel.astro) at 1440 and 390px, in every locale.
- * Navbar brand split: the "HG" square is a back-to-top link named "HG — …" (WCAG 2.5.3; ≥44px target) that scrolls to the
- * top without opening the panel; only the name next to it opens the panel, under its own
+ * Navbar brand split: the "HG" square is a back-to-top link named "HG — …" (WCAG 2.5.3; ≥44px target) that reloads the
+ * page at the top without opening the panel; only the name next to it opens the panel, under its own
  * localized name ("Herick Gonzaga — beyond the code"), and keyboard Tab goes logo → name.
  * Triggers: the navbar name and the name inside the hero intro are buttons that open one
  * modal <dialog> (aria-modal, labelled by its title); the hero intro still reads as the locale
@@ -160,11 +160,19 @@ export default {
         t.ok(ui.logoLabel !== personal.open, `${at}: logo and name have distinct accessible names`);
         t.eq(b.nameText, profile.name, `${at}: name button shows only the name`);
 
-        await page.eval(() => window.scrollTo(0, 1500));
+        // The logo reloads the page from the top (the intro replay is covered in intro.check.mjs;
+        // here the harness marks the intro as seen again on every load).
+        await page.eval(() => {
+          window.__beforeLogo = true;
+          window.scrollTo(0, 1500);
+        });
+        const loadsBefore = page.loads;
         await page.click('[data-brand-top]');
-        const scrolledTop = await page.waitFor(() => window.scrollY < 1, { timeout: 3000 });
+        const reloaded = await page.waitFor(() => document.readyState === 'complete' && !window.__beforeLogo, { timeout: 8000 });
         await page.settle();
-        t.ok(scrolledTop, `${at}: clicking the logo scrolls back to the top`);
+        const landed = await page.eval(() => ({ y: Math.round(window.scrollY), hash: location.hash }));
+        t.ok(reloaded && page.loads > loadsBefore, `${at}: clicking the logo reloads the page`);
+        t.eq(landed, { y: 0, hash: '' }, `${at}: the reload lands at the top with no #hash`);
         t.ok(await page.eval(isClosed), `${at}: clicking the logo does not open the panel`);
 
         // Keyboard: logo → name, and Enter on the name opens the panel.
