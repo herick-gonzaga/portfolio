@@ -231,7 +231,13 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
   const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
   /** Each observed section's slice of the band, [top, bottom] in viewport px; null when outside. */
   const slices = new Map<string, [number, number] | null>();
-  const order = (id: string) => (id === 'top' ? -1 : ids.indexOf(id));
+  // Page order, not link order: the desktop anchors come before the sheet's full list in the DOM,
+  // so the order of the links says nothing about which section paints over which.
+  const pageOrder = [document.getElementById('top'), ...sections]
+    .filter((el): el is HTMLElement => el !== null)
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    .map((el) => el.id);
+  const order = (id: string) => pageOrder.indexOf(id);
 
   const setActive = (activeId: string | undefined) => {
     for (const link of links) {
