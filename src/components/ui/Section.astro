@@ -9,6 +9,13 @@
  * column below); there the header sticks at 96px from the top and the intro is 15px. The H2 hyphenates
  * (by the page's lang) so a long word like ES "producción." fits the 200px column at 40px.
  * `locale` is accepted per the i18n conventions; all texts arrive already localized.
+ *
+ * Scroll story (src/scripts/story.ts, motion allowed): `data-tone` ("dark" or "light") marks the
+ * section for the seams between dark and light sections, and `enter` picks the header's entrance:
+ * "rise" (the default scroll reveal), "lines" (the H2 rises line by line from behind a mask),
+ * "slide" (kicker, H2 and intro slide in from the left) or "fade" (a slow fade with a slight scale).
+ * The kicker's number rolls in like an odometer (Kicker.astro). Without JS or under reduced motion
+ * every header renders as before.
  */
 import Kicker from './Kicker.astro';
 import type { Locale } from '../../i18n';
@@ -23,6 +30,8 @@ interface Props {
   surface?: boolean;
   padding?: 'both' | 'bottom';
   layout?: 'stacked' | 'aside';
+  /** Header entrance (src/scripts/story.ts). */
+  enter?: 'rise' | 'lines' | 'slide' | 'fade';
 }
 
 const {
@@ -34,6 +43,7 @@ const {
   surface = false,
   padding = 'both',
   layout = 'stacked',
+  enter = 'rise',
 } = Astro.props;
 const aside = layout === 'aside';
 const hasAction = Astro.slots.has('action');
@@ -44,6 +54,7 @@ const titleId = `${id}-title`;
 <section
   id={id}
   aria-labelledby={title ? titleId : kickerId}
+  data-tone={dark ? 'dark' : 'light'}
   class:list={[
     dark ? 'bg-ink text-white' : 'text-text',
     surface && !dark && 'border-y border-line bg-surface',
@@ -57,8 +68,8 @@ const titleId = `${id}-title`;
         hasAction && 'flex flex-col items-start gap-6 md:flex-row md:items-end md:justify-between md:gap-gutter',
       ]}
     >
-      <header class="vt-section max-w-[46rem]" data-reveal>
-        <Kicker id={kickerId} tone={dark ? 'dark' : 'light'}>{kicker}</Kicker>
+      <header class="vt-section max-w-[46rem]" data-reveal data-enter={enter}>
+        <Kicker id={kickerId} tone={dark ? 'dark' : 'light'} text={kicker} />
         {
           title && (
             <h2

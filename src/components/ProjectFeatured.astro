@@ -8,6 +8,9 @@
  * An optional `linkNote` prints under the links (mono 12px muted-dark) and describes them (aria-describedby).
  * An optional `role` prints under the title (15px/600 cobalt-soft).
  * `hero` marks the lead project (the first featured card): a 3px cobalt top accent and a 40px title from 900px.
+ * `cursorLabel` is the localized label the target cursor shows while locked on the card (src/scripts/cursor.ts).
+ * In the pinned deck (Projects.astro) the metrics count up when the card settles in place instead of
+ * on entering the viewport (data-countup-settle, src/scripts/interactions.ts).
  */
 import ProjectLinks from './ProjectLinks.astro';
 import Card from './ui/Card.astro';
@@ -17,10 +20,11 @@ import type { Content } from '../i18n';
 interface Props {
   project: Content['projects'][number];
   hero?: boolean;
+  cursorLabel?: string;
   class?: string;
 }
 
-const { project, hero = false, class: className } = Astro.props;
+const { project, hero = false, cursorLabel, class: className } = Astro.props;
 const noteId = project.linkNote ? `${project.slug}-link-note` : undefined;
 ---
 
@@ -32,7 +36,8 @@ const noteId = project.linkNote ? `${project.slug}-link-note` : undefined;
   topAccent={hero}
   project={project.slug}
   padding="featured"
-  class:list={['flex min-h-[420px] flex-col', className]}
+  cursorLabel={cursorLabel}
+  class:list={['deck-card flex min-h-[420px] flex-col', className]}
 >
   <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     <Chip variant="dark">{project.kind}</Chip>
@@ -59,7 +64,7 @@ const noteId = project.linkNote ? `${project.slug}-link-note` : undefined;
               <dt class="text-[13px] leading-[1.4] text-muted-dark">{label}</dt>
               <dd class="font-mono text-[24px] leading-[1.2] font-semibold text-white tabular-nums">
                 <span class="sr-only">{value}</span>
-                <span aria-hidden="true" data-countup>{value}</span>
+                <span aria-hidden="true" data-countup data-countup-settle>{value}</span>
               </dd>
             </div>
           ))}

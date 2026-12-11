@@ -64,6 +64,24 @@ async function openPage(browser, { width = 1440, height = 900, language = 'en-US
   return page;
 }
 
+/**
+ * Waits until the page stops scrolling: section commands in the terminal scroll smoothly
+ * (src/scripts/scroll.ts), and a jump made while one runs is carried off by it. With `moves`, it
+ * first waits for the scroll to start (a section command scrolls once its output has printed).
+ */
+async function settleScroll(page, { moves = false, timeout = 4000 } = {}) {
+  const end = Date.now() + timeout;
+  let last = await page.eval(() => scrollY);
+  if (moves) await page.waitFor((from) => scrollY !== from, { args: [last], timeout });
+  let still = 0;
+  while (still < 3 && Date.now() < end) {
+    await sleep(100);
+    const y = await page.eval(() => scrollY);
+    still = y === last ? still + 1 : 0;
+    last = y;
+  }
+}
+
 /** Scrolls the whole page in steps (native scroll, so it works with or without Lenis). */
 async function scrollThrough(page, stepMs = 120) {
   const height = await page.eval(() => document.documentElement.scrollHeight);
@@ -224,7 +242,9 @@ export default {
           );
         });
 
+        await settleScroll(page);
         await page.eval(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        await settleScroll(page);
         await sleep(400);
         t.eq(await page.eval(() => document.querySelector('[data-hero-diagram]')?.dataset.constellation), 'running', `${label} constellation resumes on screen`);
         // Tab hidden: report it the way a real background tab does.
@@ -391,6 +411,8 @@ export default {
         await tap(button.x, button.y);
         const grew2 = await page.waitFor((n) => document.querySelector('[data-terminal] [role="log"]').children.length > n, { args: [button.n], timeout: 3000 });
         t.ok(grew2, `${label} touch: terminal quick-command button works on tap`);
+        // That command (`about`) scrolls to its section once its output has printed.
+        await settleScroll(page, { moves: true });
 
         // Hero canvas on a phone at 4× CPU throttling.
         await page.eval(() => window.scrollTo({ top: document.querySelector('[data-hero-diagram]').offsetTop - 200, behavior: 'instant' }));

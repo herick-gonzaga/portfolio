@@ -14,8 +14,15 @@
  * - `data-mode="accordion"` (<1200px): a vertical stepper; each step's header is a button that opens
  *   its pillar (one open at a time), with a pulse travelling down the line.
  *
- * `data-motion` (motion allowed) shows the pulses; `data-paused` (section offscreen or tab hidden)
- * freezes the CSS animations. Under prefers-reduced-motion: no pulse, no auto-cycle, no transitions.
+ * `data-motion` (motion allowed) shows the orbiting pulse; `data-paused` (section offscreen or tab
+ * hidden) freezes the CSS animations. Under prefers-reduced-motion: no pulse, no auto-cycle, no
+ * transitions.
+ *
+ * Scroll story (src/scripts/story.ts, motion allowed): in the stepper, the connector between the
+ * pillars draws down with the scroll (.loop-step-fill, scaleY) and each node lights up (.loop-glow,
+ * opacity) as the line reaches it. On the ring, the four quarter arcs (.loop-draw) draw in turn,
+ * clockwise from the first node, lighting each node as its arc arrives. Both are scrubbed, so they
+ * retract when scrolling back. Without JS or under reduced motion the track stays plain.
  */
 import Chip from './ui/Chip.astro';
 import Icon from './ui/Icon.astro';
@@ -42,13 +49,24 @@ const SIZE = 480;
 const C = SIZE / 2;
 const R = 163;
 const TRAIL_DEG = 26;
+/** Point on the ring at `deg` clockwise from the top (SVG user units). */
+const onRing = (deg: number) => ({
+  x: (C + R * Math.sin((deg * Math.PI) / 180)).toFixed(2),
+  y: (C - R * Math.cos((deg * Math.PI) / 180)).toFixed(2),
+});
+/** Quarter arcs from each node to the next, clockwise. */
+const quarters = [0, 90, 180, 270].map((deg) => {
+  const a = onRing(deg);
+  const b = onRing(deg + 90);
+  return `M${a.x} ${a.y} A${R} ${R} 0 0 1 ${b.x} ${b.y}`;
+});
 const trailStart = {
   x: (C + R * Math.sin((-TRAIL_DEG * Math.PI) / 180)).toFixed(2),
   y: (C - R * Math.cos((-TRAIL_DEG * Math.PI) / 180)).toFixed(2),
 };
 ---
 
-<Section id="skills" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} dark>
+<Section id="skills" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} dark enter="slide">
   <div class="loop" data-loop data-reveal-group>
     <div class="loop-ring" data-loop-ring data-reveal>
       <svg class="loop-svg" width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false">
@@ -74,6 +92,9 @@ const trailStart = {
           stroke-dasharray="100 300"
           stroke-dashoffset="300"
           transform={`rotate(-90 ${C} ${C})`}></circle>
+        <g class="loop-draw" data-loop-draw>
+          {quarters.map((d) => <path d={d} data-loop-quarter />)}
+        </g>
         <g class="loop-orbit" data-loop-orbit>
           <path class="loop-trail" d={`M${trailStart.x} ${trailStart.y} A${R} ${R} 0 0 1 ${C} ${C - R}`}></path>
           <circle class="loop-pulse" cx={C} cy={C - R} r="4.5"></circle>
@@ -99,6 +120,7 @@ const trailStart = {
               data-pos={i}
               data-loop-tab
             >
+              <span class="loop-glow" aria-hidden="true" data-loop-glow />
               <Icon name={pillar.icon} size={18} class="loop-node-icon" />
               <span class="loop-node-verb">{pillar.stage}</span>
               <span class="sr-only">: {pillar.title}</span>
@@ -113,9 +135,12 @@ const trailStart = {
         pillars.map((pillar, i) => (
           <div class="loop-step" id={`skills-panel-${i}`} data-loop-step>
             <span class="loop-step-node" aria-hidden="true">
+              <span class="loop-glow" data-loop-glow />
               <Icon name={pillar.icon} size={18} />
             </span>
-            <span class="loop-step-line" aria-hidden="true" />
+            <span class="loop-step-line" aria-hidden="true">
+              <span class="loop-step-fill" data-loop-fill />
+            </span>
             <h3 class="loop-step-head">
               <button class="loop-step-trigger" type="button" id={`skills-trigger-${i}`} data-loop-trigger>
                 <span class="loop-step-meta">
@@ -307,43 +332,38 @@ const trailStart = {
       0 0 18px color-mix(in srgb, var(--color-cobalt) 55%, transparent);
   }
 
-  /* Pulse travelling down the stepper: each connector carries it in turn (one 1.2s leg each). */
-  .loop-step-line::after {
-    content: '';
+  /*
+   * Scroll story (src/scripts/story.ts): the connector fill draws down with the scroll (scaleY from
+   * the top) and .loop-glow lights a node once the line has reached it. Both hidden at rest.
+   */
+  .loop-step-fill {
+    display: none;
     position: absolute;
     inset: 0;
-    display: none;
-    background: linear-gradient(to bottom, transparent 0, transparent calc(100% - 28px), var(--color-cobalt-soft) 100%);
-    transform: translateY(-100%);
-    animation: loop-drop 4.8s linear infinite;
+    background-color: var(--color-cobalt-soft);
+    transform: scaleY(0);
+    transform-origin: 50% 0;
   }
 
-  .loop[data-mode='accordion'][data-motion] .loop-step-line::after {
+  .loop[data-story-drawn] .loop-step-fill {
     display: block;
   }
 
-  .loop-step:nth-child(2) .loop-step-line::after {
-    animation-delay: 1.2s;
+  .loop-glow {
+    position: absolute;
+    inset: -1px;
+    border: 1px solid var(--color-cobalt-soft);
+    border-radius: inherit;
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--color-cobalt) 22%, transparent),
+      0 0 18px color-mix(in srgb, var(--color-cobalt) 55%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 360ms var(--ease-out);
   }
 
-  .loop-step:nth-child(3) .loop-step-line::after {
-    animation-delay: 2.4s;
-  }
-
-  @keyframes loop-drop {
-    0% {
-      transform: translateY(-100%);
-      opacity: 1;
-    }
-    25% {
-      transform: translateY(0);
-      opacity: 1;
-    }
-    25.01%,
-    100% {
-      transform: translateY(0);
-      opacity: 0;
-    }
+  .is-lit > .loop-glow {
+    opacity: 1;
   }
 
   /* ---------- Ring + tabs (JS, ≥1200px) ---------- */
@@ -401,6 +421,15 @@ const trailStart = {
     stroke-width: 2.5;
     stroke-linecap: round;
     filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-cobalt) 80%, transparent));
+  }
+
+  /* Quarter arcs drawn in turn by the scroll (opacity, src/scripts/story.ts); hidden at rest. */
+  .loop-draw path {
+    fill: none;
+    stroke: var(--color-cobalt-soft);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    opacity: 0;
   }
 
   .loop-orbit {

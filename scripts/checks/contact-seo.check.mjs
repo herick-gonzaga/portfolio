@@ -88,6 +88,10 @@ function measure() {
   const contentWidth = containerBox.width - px(style(container).paddingLeft) - px(style(container).paddingRight);
 
   const overflowing = [];
+  // The Contact constellation (aria-hidden, decorative) bleeds past the column by design; it is
+  // measured out of layout here, and the page-level scroll width is asserted in scroll-story.
+  const bleed = section.querySelector('[data-contact-constellation]');
+  if (bleed) bleed.style.display = 'none';
   for (const el of section.querySelectorAll('*')) {
     const r = box(el);
     // .sr-only text (the terminal input's label) is clipped to 1px on purpose, as in qa-audit.
@@ -95,6 +99,7 @@ function measure() {
     const clips = style(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1 && el.tagName !== 'svg';
     if (r.left < -0.5 || r.right > vw + 0.5 || clips) overflowing.push(`${el.tagName.toLowerCase()} "${(el.textContent ?? '').trim().slice(0, 30)}"`);
   }
+  if (bleed) bleed.style.display = '';
 
   return {
     hscroll: document.documentElement.scrollWidth - vw,

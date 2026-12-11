@@ -203,13 +203,20 @@ export class Page {
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   }
 
-  /** Center of the first element matching `selector`, scrolled into view; null if not rendered. */
+  /**
+   * Center of the first element matching `selector`, scrolled into view; null if not rendered.
+   * After scrolling it waits two frames, so scroll-driven transforms (a section held by a seam,
+   * src/scripts/story.ts) are applied before the box is measured.
+   */
   async center(selector, { scroll = true } = {}) {
     return this.eval(
-      (sel, doScroll) => {
+      async (sel, doScroll) => {
         const el = document.querySelector(sel);
         if (!el) return null;
-        if (doScroll) el.scrollIntoView({ block: 'center', inline: 'center' });
+        if (doScroll) {
+          el.scrollIntoView({ block: 'center', inline: 'center' });
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) return null;
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

@@ -1,0 +1,51 @@
+/*
+ * Terminal overlay (backtick shortcut, src/components/Terminal.astro): the terminal window centred
+ * over a dimmed page, rising in. The body gets a little taller there. Instant under reduced motion
+ * (global CSS).
+ *
+ * Loaded the first time the overlay opens, not with the page: in the render-blocking stylesheet
+ * these rules pushed it past the first network round trip and cost mobile Lighthouse a point.
+ */
+.terminal-overlay {
+  width: min(880px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+
+.terminal-overlay::backdrop {
+  background-color: rgb(5 7 13 / 0.72);
+}
+
+.terminal-overlay[open] {
+  animation: terminal-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.terminal-overlay[open]::backdrop {
+  animation: terminal-fade 200ms ease-out;
+}
+
+.terminal-overlay .terminal {
+  margin-top: 0;
+}
+
+.terminal-overlay .terminal-body {
+  height: min(520px, calc(100dvh - 120px));
+}
+
+@keyframes terminal-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+}
+
+@keyframes terminal-fade {
+  from {
+    opacity: 0;
+  }
+}

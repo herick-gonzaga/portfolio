@@ -1,7 +1,9 @@
 /**
  * Projects section: copy matches the locale files (by tier), section surface and rhythm, header row,
- * row 1 (the featured cards, Klick then Meus Investimentos: from 1200px Klick is the hero card, three of
- * five columns against two, with a cobalt top accent and a 40px title from 900px; stacked below 1200px),
+ * row 1 (the featured cards, Klick then Meus Investimentos, Klick with a cobalt top accent and a 40px
+ * title from 900px: from 1024px a pinned deck, one column of sticky cards under the navbar, each at
+ * least min(600px, viewport − navbar − 48px) tall, motion in scroll-story.check.mjs; stacked in
+ * normal flow below 1024px),
  * row 2 (secondary then small cards: 3 columns from 1200px, 2 from 600px, 1 below, a lone last card
  * spanning its row; MQ-Test is the first secondary card, with its period), card typography, equal-height cards per row, metrics grids and
  * real metric values, chips, overflow, the featured link note (text, style, aria-describedby), and
@@ -151,6 +153,8 @@ function measureLayout(secondaryCount) {
       role: role && font(role),
       padding: [fs.paddingTop, fs.paddingRight, fs.paddingBottom, fs.paddingLeft].map(px),
       minHeight: fs.minHeight,
+      position: fs.position,
+      stickyTop: fs.top,
       topRow: {
         sameLine: Math.abs(box(kindChip).top + box(kindChip).height / 2 - (box(period).top + box(period).height / 2)) < 2,
         chipAtStart: Math.abs(box(kindChip).left - box(topRow).left) < 1,
@@ -230,6 +234,8 @@ const spread = (values) => Math.max(...values) - Math.min(...values);
 function checkLayout(t, m, at, width) {
   const desktop = width >= 900;
   const sideBySide = width >= 1200;
+  /** The pinned deck (src/components/Projects.astro): fine pointer, motion allowed, 1024px and up. */
+  const deck = width >= 1024;
   t.ok(m.hscroll <= 0, `${at}: no horizontal scroll`, `${m.hscroll}px`);
   t.eq(m.overflowing, [], `${at}: nothing in Projects overflows`);
 
@@ -254,18 +260,15 @@ function checkLayout(t, m, at, width) {
   );
   t.ok(m.headerRow.linkHeight >= TOKENS.touchTarget, `${at}: repos link touch target ≥44px`, `${m.headerRow.linkHeight}px`);
 
-  // Row 1: from 1200px Klick (the hero) spans three of five columns and Meus Investimentos two, 24px gap;
-  // one column below, Klick on top.
+  // Row 1: from 1024px a pinned deck, one column of sticky cards, Klick first; one column in normal
+  // flow below, Klick on top.
   const featuredTops = m.featured.map((c) => c.top);
   const [hero, next] = m.featured;
-  if (sideBySide) {
-    t.eq(m.row1.columns.length, 5, `${at}: row 1 has five columns`);
-    t.eq(m.row1.gap, 24, `${at}: row 1 column gap is 24px`);
-    t.ok(spread(featuredTops) <= 1, `${at}: featured cards share a row`, JSON.stringify(featuredTops));
-    t.ok(hero.left < next.left, `${at}: Klick sits left of Meus Investimentos`);
-    t.near(hero.width, 3 * m.row1.columns[0] + 2 * m.row1.gap, 1, `${at}: Klick spans three of five columns`);
-    t.near(next.width, 2 * m.row1.columns[0] + m.row1.gap, 1, `${at}: Meus Investimentos spans two of five columns`);
-    t.ok(spread(m.featured.map((c) => c.height)) <= 1, `${at}: featured cards have equal height`, JSON.stringify(m.featured.map((c) => c.height)));
+  if (deck) {
+    t.eq(m.row1.columns.length, 1, `${at}: the featured deck is a single column`);
+    t.ok(featuredTops[1] > featuredTops[0], `${at}: Klick is the first card of the deck`);
+    t.eq(m.featured.map((c) => [c.position, c.stickyTop]), [['sticky', `${TOKENS.navHeight + 24}px`], ['sticky', `${TOKENS.navHeight + 24}px`]], `${at}: deck cards stick 24px under the navbar`);
+    t.near(hero.width, next.width, 1, `${at}: deck cards share one width`);
   } else {
     t.eq(m.row1.columns.length, 1, `${at}: row 1 is a single column`);
     t.ok(featuredTops[1] > featuredTops[0], `${at}: Klick stacks above Meus Investimentos`);
@@ -285,7 +288,12 @@ function checkLayout(t, m, at, width) {
     t.eq(f.background, TOKENS.ink, `${fat}: card is ink`);
     const featuredPad = desktop ? 40 : 24;
     t.eq(f.padding, [featuredPad, featuredPad, featuredPad, featuredPad], `${fat}: padding ${featuredPad}px`);
-    t.ok(f.minHeight === '420px' && f.height >= 420, `${fat}: min-height 420px`, `${f.minHeight}, ${f.height}px`);
+    if (deck) {
+      // min(600px, 100svh − navbar − 48px) at a 900px-tall viewport.
+      t.ok(f.minHeight === '600px' && f.height >= 600, `${fat}: deck card min-height 600px`, `${f.minHeight}, ${f.height}px`);
+    } else {
+      t.ok(f.minHeight === '420px' && f.height >= 420, `${fat}: min-height 420px`, `${f.minHeight}, ${f.height}px`);
+    }
     t.ok(f.topRow.chipAtStart && f.topRow.periodAtEnd, `${fat}: kind chip and period are space-between`);
     if (width >= 600) t.ok(f.topRow.sameLine, `${fat}: kind chip and period share a line`);
     t.ok(

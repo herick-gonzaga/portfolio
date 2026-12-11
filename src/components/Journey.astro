@@ -15,6 +15,8 @@
  * When the tip reaches an item's dot, the item activates once: the dot scales in with a cobalt
  * pulse, then the period, the H3 and the description slide in 12px from the line, 80ms apart.
  * Items whose dot is already above that line when the script runs stay as rendered.
+ * A marker (.journey-marker, a sibling of the list in .journey-track) rides the tip of the drawn
+ * line, so it travels down the timeline and reaches each dot as that item activates.
  * Everything is opacity/transform, so nothing moves layout. The start states only apply once the
  * script has armed the list, on screen, with motion allowed: without JS, in print, or under
  * prefers-reduced-motion (even if switched on mid-visit) the line is fully drawn and every item is
@@ -42,7 +44,9 @@ const dotKind = (item: (typeof content.journey)[number]) =>
   title={header.title}
   intro={header.intro}
   layout="aside"
+  enter="slide"
 >
+  <div class="journey-track relative">
   <ol class="journey relative border-l border-line" data-journey>
     {
       content.journey.map((item) => (
@@ -66,6 +70,8 @@ const dotKind = (item: (typeof content.journey)[number]) =>
       ))
     }
   </ol>
+  <span class="journey-marker" aria-hidden="true" data-journey-marker></span>
+  </div>
 </Section>
 
 
@@ -106,7 +112,27 @@ const dotKind = (item: (typeof content.journey)[number]) =>
     pointer-events: none;
   }
 
+  /* Rides the tip of the drawn line: centred on the 1px track, moved down by the script (y). */
+  .journey-marker {
+    display: none;
+    position: absolute;
+    top: -5.5px;
+    left: -5px;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background-color: var(--color-cobalt);
+    box-shadow:
+      0 0 0 3px var(--color-mist),
+      0 0 14px 2px color-mix(in srgb, var(--color-cobalt) 55%, transparent);
+    pointer-events: none;
+  }
+
   @media screen and (prefers-reduced-motion: no-preference) {
+    .journey[data-journey-armed] + .journey-marker {
+      display: block;
+    }
+
     .journey[data-journey-armed]::before {
       transform: scaleY(var(--journey-progress, 1));
     }
@@ -202,16 +228,18 @@ const dotKind = (item: (typeof content.journey)[number]) =>
       });
 
       list.dataset.journeyArmed = '';
-      // Start == end offset, so the tip of the drawn line sits exactly on the TIP line.
-      gsap.fromTo(
-        list,
-        { '--journey-progress': 0 },
-        {
-          '--journey-progress': 1,
-          ease: 'none',
-          scrollTrigger: { trigger: list, start: `top ${TIP}%`, end: `bottom ${TIP}%`, scrub: true },
-        },
-      );
+      // Start == end offset, so the tip of the drawn line sits exactly on the TIP line, and the
+      // marker (same trigger, same range) rides that tip.
+      const scrollTrigger = { trigger: list, start: `top ${TIP}%`, end: `bottom ${TIP}%`, scrub: true };
+      gsap.fromTo(list, { '--journey-progress': 0 }, { '--journey-progress': 1, ease: 'none', scrollTrigger });
+      const marker = list.parentElement?.querySelector<HTMLElement>('[data-journey-marker]');
+      if (marker) {
+        gsap.fromTo(
+          marker,
+          { y: 0 },
+          { y: () => list.offsetHeight, ease: 'none', scrollTrigger: { ...scrollTrigger }, invalidateOnRefresh: true },
+        );
+      }
 
       for (const item of pending) {
         item.dataset.journeyPending = '';

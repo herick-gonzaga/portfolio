@@ -11,13 +11,15 @@ import type { Content } from '../i18n';
 
 interface Props {
   project: Content['projects'][number];
+  /** Localized cursor pill label (content.ui.viewProject). */
+  cursorLabel?: string;
   class?: string;
 }
 
-const { project, class: className } = Astro.props;
+const { project, cursorLabel, class: className } = Astro.props;
 ---
 
-<Card as="article" reveal tilt class:list={['flex flex-col', className]}>
+<Card as="article" reveal tilt cursorLabel={cursorLabel} class:list={['flex flex-col', className]}>
   <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <p class="font-mono text-mono-sm text-cobalt">{project.kind}</p>
     {project.period && <p class="ml-auto font-mono text-mono-sm text-muted">{project.period}</p>}

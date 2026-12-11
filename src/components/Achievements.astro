@@ -6,7 +6,8 @@
  * Metrics: three oversized JetBrains Mono figures in cobalt straight on the background, each above
  * its label and note. Three columns split by 1px hairlines from 900px; stacked below, split by
  * horizontal hairlines. Values render as-is from the locale files (which own the number format). With
- * motion allowed they count up once with a "decode" flicker, staggered (src/scripts/interactions.ts);
+ * motion allowed they count up once with a "decode" flicker, staggered, each starting only when its
+ * own row reaches 70% of the viewport height (data-countup-at, src/scripts/interactions.ts);
  * the animated copy is aria-hidden and screen readers read the static sr-only value. Each value is a
  * single nowrap line with a fixed line box, so the changing digits never move layout.
  *
@@ -43,6 +44,7 @@ const num = (i: number) => String(i + 1).padStart(2, '0');
   title={header.title}
   intro={header.intro}
   padding="bottom"
+  enter="lines"
 >
   <ul class="metrics" data-metrics data-reveal-group>
     {
@@ -50,7 +52,7 @@ const num = (i: number) => String(i + 1).padStart(2, '0');
         <li class="metric" data-reveal>
           <p class="metric-value">
             <span class="sr-only">{metric.value}</span>
-            <span aria-hidden="true" data-countup data-countup-decode data-countup-delay={i * METRIC_STAGGER}>
+            <span aria-hidden="true" data-countup data-countup-decode data-countup-delay={i * METRIC_STAGGER} data-countup-at="70">
               {metric.value}
             </span>
           </p>

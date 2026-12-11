@@ -14,6 +14,14 @@
  * input has a visually hidden label and tabindex="0" (one Tab stop, in document order); Tab only
  * completes a partial command and otherwise moves focus. The body is wheel-scrollable on its own
  * (data-lenis-prevent) and never scrolls the page.
+ *
+ * Overlay: pressing the backtick key anywhere on the page (not while typing in a field, and not
+ * while another dialog is open) opens this same terminal in a modal <dialog>, focused and ready.
+ * The window itself moves into the dialog (history and output carry over) and a placeholder of its
+ * exact height holds its place, so nothing on the page shifts; Escape, a click on the backdrop or
+ * the shortcut's dialog closing puts it back and returns focus where it was. The commands that name
+ * a section scroll the page there after printing (src/scripts/terminal.ts); in the overlay the
+ * page moves behind it.
  */
 import { getContent, type Locale } from '../i18n';
 import type { TerminalCommand } from '../i18n/types';
@@ -151,8 +159,12 @@ const data: TerminalData = {
   <script type="application/json" data-terminal-data set:html={JSON.stringify(data)} />
 </div>
 
+<dialog class="terminal-overlay" aria-label={t.label} data-terminal-overlay></dialog>
+
 <script>
   import type { TerminalController } from '../scripts/terminal';
+  // A plain asset URL, so the stylesheet stays out of the page's render-blocking CSS.
+  import overlayCss from '../styles/terminal-overlay.css?url';
 
   const root = document.querySelector<HTMLElement>('[data-terminal]');
   if (root) {
@@ -184,6 +196,88 @@ const data: TerminalData = {
       { threshold: 0.5 },
     );
     observer.observe(windowEl);
+
+    // ---------- Overlay: the backtick key opens this terminal in a modal dialog ----------
+    const overlay = document.querySelector<HTMLDialogElement>('[data-terminal-overlay]')!;
+    const input = root.querySelector<HTMLInputElement>('[data-terminal-input]')!;
+    const placeholder = document.createElement('div');
+    placeholder.className = 'terminal-placeholder';
+    placeholder.setAttribute('aria-hidden', 'true');
+
+    /** A field, or anything editable, has focus: the key is text, not a shortcut. */
+    const typing = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
+    };
+    /** Another modal (the personal panel, the mobile menu) is open. */
+    const otherModal = () =>
+      [...document.querySelectorAll('dialog[open]')].some((d) => d !== overlay) ||
+      document.querySelector('[data-mobile-menu]:not([hidden])') !== null;
+
+    /** Adds the overlay's stylesheet on first use and resolves once it has loaded (or failed). */
+    let stylesLoaded: Promise<void> | null = null;
+    const overlayStyles = () =>
+      (stylesLoaded ??= new Promise<void>((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = overlayCss;
+        link.addEventListener('load', () => resolve(), { once: true });
+        link.addEventListener('error', () => resolve(), { once: true });
+        document.head.append(link);
+      }));
+
+    async function openOverlay() {
+      if (overlay.open) return;
+      // Mount in place first: the module finds its elements inside the terminal block. The overlay's
+      // styles arrive with the first open (src/styles/terminal-overlay.css).
+      await Promise.all([start(), overlayStyles()]);
+      if (overlay.open) return;
+      const box = windowEl.getBoundingClientRect();
+      placeholder.className = `terminal-placeholder ${windowEl.className}`;
+      placeholder.style.height = `${box.height}px`;
+      windowEl.replaceWith(placeholder);
+      overlay.append(windowEl);
+      overlay.showModal();
+      document.documentElement.style.overflow = 'hidden';
+      document.documentElement.dataset.terminalOverlay = 'open';
+      input.focus({ preventScroll: true });
+    }
+
+    overlay.addEventListener('close', () => {
+      placeholder.replaceWith(windowEl);
+      document.documentElement.style.overflow = '';
+      delete document.documentElement.dataset.terminalOverlay;
+    });
+    // A section command scrolls the page: close first so the page is unlocked and visible.
+    root.addEventListener('terminal:section', () => {
+      if (overlay.open) overlay.close();
+    });
+    // A click whose target is the dialog itself hit the backdrop.
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) overlay.close();
+    });
+    // Keep Tab inside the dialog (showModal() alone lets it reach the browser chrome).
+    overlay.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
+      const focusable = [...overlay.querySelectorAll<HTMLElement>('a[href], input')];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      const backtick = event.key === '`' || (event.code === 'Backquote' && event.key === 'Dead');
+      if (!backtick || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (overlay.open || typing() || otherModal()) return;
+      event.preventDefault();
+      void openOverlay();
+    });
   }
 </script>
 

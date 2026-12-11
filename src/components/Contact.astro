@@ -10,6 +10,10 @@
  * second in mono; it renders "--:--:--" until the script runs, at the same width, so no shift.
  * Between the columns and the footer sits the interactive terminal (Terminal.astro).
  * It does not use the Section shell: the header and the details list share one grid row here.
+ *
+ * Behind the heading, a small constellation in the hero diagram's shape assembles as the section
+ * enters (src/scripts/constellation.ts, motion allowed), closing the loop with the hero. Its
+ * wrapper is aria-hidden, pointer-events: none and stays inside the container's padding.
  */
 import Button from './ui/Button.astro';
 import Icon from './ui/Icon.astro';
@@ -36,7 +40,7 @@ const details = [
 ];
 ---
 
-<section id="contact" aria-labelledby="contact-title" class="contact relative bg-ink text-white">
+<section id="contact" aria-labelledby="contact-title" class="contact relative bg-ink text-white" data-tone="dark">
   <div
     class="absolute inset-x-0 top-0 h-px bg-[linear-gradient(to_right,transparent,var(--color-cobalt),transparent)]"
     aria-hidden="true"
@@ -45,8 +49,9 @@ const details = [
 
   <div class="container">
     <div class="grid gap-12 md:grid-cols-2 md:items-end" data-reveal-group>
-      <div class="min-w-0" data-reveal>
-        <Kicker id="contact-kicker" tone="dark">{sections.contact.kicker}</Kicker>
+      <div class="relative isolate min-w-0" data-reveal>
+        <div class="contact-constellation" aria-hidden="true" data-contact-constellation></div>
+        <Kicker id="contact-kicker" tone="dark" text={sections.contact.kicker} />
         <h2
           id="contact-title"
           class="mt-4 max-w-[16ch] text-[32px] leading-[1.1] font-semibold tracking-[-0.02em] text-white md:text-[48px]"
@@ -146,6 +151,37 @@ const details = [
 </script>
 
 <style>
+  /* The heading area: kicker and H2, with some bleed; behind the copy (isolated column). */
+  .contact-constellation {
+    position: absolute;
+    top: -40px;
+    right: -16px;
+    left: -16px;
+    z-index: -1;
+    height: 280px;
+    pointer-events: none;
+  }
+
+  .contact-constellation :global(.constellation) {
+    position: absolute;
+    pointer-events: none;
+    user-select: none;
+    opacity: 0;
+    transition: opacity 1.2s ease-out;
+  }
+
+  .contact-constellation :global(.constellation.is-visible) {
+    opacity: 0.7;
+  }
+
+  @media (min-width: 900px) {
+    .contact-constellation {
+      right: -40px;
+      left: -40px;
+      height: 320px;
+    }
+  }
+
   .contact {
     padding-top: 72px;
     padding-bottom: 40px;

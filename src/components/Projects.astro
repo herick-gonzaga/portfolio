@@ -8,6 +8,15 @@
  * one height.
  * Row 2: the secondary cards, then the small cards: three columns from 1200px, two from 600px, one
  * below. A last card left alone on its row spans the full row. Cards in a row share one height.
+ *
+ * Pinned deck (1024px and up, fine pointer, motion allowed; CSS from the first paint, so nothing
+ * shifts when scripts arrive): the featured cards stack in one column and stick 24px under the
+ * navbar. The second card slides up over the first, which scales to 0.96 and dims as it is covered
+ * (src/scripts/story.ts), then both hold for a moment (an empty last row) and leave
+ * together. Each card's metrics count up as it settles into place. Below 1024px, on touch screens and
+ * under reduced motion the cards keep the grid above, in normal flow.
+ * Row 2 enters in a staggered diagonal order (data-enter="diagonal", src/scripts/story.ts).
+ * Every card shows the localized "View project" pill next to a fine-pointer cursor.
  */
 import ProjectCard from './ProjectCard.astro';
 import ProjectCardSmall from './ProjectCardSmall.astro';
@@ -41,7 +50,7 @@ const loneLast = [
   .join(' ') || undefined;
 ---
 
-<Section id="projects" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} surface>
+<Section id="projects" locale={locale} kicker={header.kicker} title={header.title} intro={header.intro} surface enter="fade">
   <a
     slot="action"
     href={content.profile.contact.github}
@@ -53,17 +62,67 @@ const loneLast = [
     <Icon name="arrow-right" size={16} />
   </a>
 
-  <div class="grid gap-gutter lg:grid-cols-5" data-reveal-group>
-    {featured.map((project, i) => <ProjectFeatured project={project} hero={i === 0} class={i === 0 ? 'lg:col-span-3' : 'lg:col-span-2'} />)}
+  <div class="deck grid gap-gutter lg:grid-cols-5" data-reveal-group data-deck>
+    {
+      featured.map((project, i) => (
+        <ProjectFeatured
+          project={project}
+          hero={i === 0}
+          cursorLabel={content.ui.viewProject}
+          class={i === 0 ? 'lg:col-span-3' : 'lg:col-span-2'}
+        />
+      ))
+    }
   </div>
 
   {
     rest.length > 0 && (
-      <div class="mt-gutter grid gap-gutter sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
+      <div class="mt-gutter grid gap-gutter sm:grid-cols-2 lg:grid-cols-3" data-reveal-group data-enter="diagonal">
         {rest.map(({ project, Card }, i) => (
-          <Card project={project} class={i === rest.length - 1 ? loneLast : undefined} />
+          <Card project={project} cursorLabel={content.ui.viewProject} class={i === rest.length - 1 ? loneLast : undefined} />
         ))}
       </div>
     )
   }
 </Section>
+
+<style>
+  /* The query matches DECK_QUERY in src/scripts/story.ts. */
+  @media screen and (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .deck {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /*
+     * The hold: an empty last row, so both cards stay pinned for this much scroll after the second
+     * one settles (a sticky element only travels within its container's content).
+     */
+    .deck::after {
+      content: '';
+      height: 32vh;
+    }
+
+    .deck > :global(.deck-card) {
+      position: sticky;
+      top: calc(var(--nav-height) + 24px);
+      grid-column: auto;
+      min-height: min(600px, calc(100svh - var(--nav-height) - 48px));
+    }
+  }
+
+  /* The covered card's dim layer (src/scripts/story.ts), above its content. */
+  .deck :global(.deck-shade) {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background-color: #05070d;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* While the scroll drives the covered card, CSS never smooths its transform (tilt springs). */
+  .deck :global(.deck-scrubbed) {
+    transition: none !important;
+  }
+</style>

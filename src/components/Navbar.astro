@@ -9,6 +9,9 @@
  * (aria-current="location", with a 2px underline that grows from the centre and slides out when the
  * section changes); in a section with no anchor nothing is highlighted. Below 900px a menu button
  * opens a full-screen sheet with the switcher and 6 links (every section, then Contact).
+ * From 1200px with a fine pointer, a small mono hint left of the anchors shows the backtick key that
+ * opens the terminal overlay (Terminal.astro). It is unbordered and outside the even 32px rhythm
+ * of the three elements above, and aria-hidden: a visual hint only, so screen readers hear nothing new.
  */
 import LanguageSwitcher from './LanguageSwitcher.astro';
 import Button from './ui/Button.astro';
@@ -68,6 +71,9 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
     </div>
 
     <div class="hidden items-center gap-8 md:flex">
+      <span class="nav-hint items-center gap-1.5 font-mono text-mono-sm whitespace-nowrap text-muted-dark" aria-hidden="true" data-terminal-hint>
+        <kbd class="nav-kbd">`</kbd>{content.ui.terminalHint}
+      </span>
       <nav aria-label={content.ui.navLabel}>
         <ul class="flex items-center gap-8">
           {
@@ -145,6 +151,31 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 </div>
 
 <style>
+  /* Terminal shortcut hint: 1200px up, fine pointers only. */
+  .nav-hint {
+    display: none;
+  }
+
+  @media (min-width: 1200px) and (hover: hover) and (pointer: fine) {
+    .nav-hint {
+      display: inline-flex;
+    }
+  }
+
+  .nav-kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background-color: var(--color-ink-surface);
+    color: var(--color-surface);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+  }
+
   /* Active-section underline: 2px cobalt-soft, 6px under the label, scaled in on aria-current. */
   .nav-link::after {
     content: '';
@@ -192,10 +223,21 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 
   // Active section: the section covering most of the band between the navbar's bottom edge and
   // 40% of the viewport. Fine thresholds keep each section's share current while scrolling.
+  // A later section paints over an earlier one (the seams in src/scripts/story.ts hold a section
+  // in place under the next), so a section's share is the part of the band no later section covers.
+  // In normal flow sections never overlap and this is simply each one's height in the band.
   const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-section]'));
   const ids = [...new Set(links.map((a) => a.dataset.section!))];
   const sections = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => el !== null);
-  const share = new Map<string, number>();
+  /** Each observed section's slice of the band, [top, bottom] in viewport px; null when outside. */
+  const slices = new Map<string, [number, number] | null>();
+  // Page order, not link order: the desktop anchors come before the sheet's full list in the DOM,
+  // so the order of the links says nothing about which section paints over which.
+  const pageOrder = [document.getElementById('top'), ...sections]
+    .filter((el): el is HTMLElement => el !== null)
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+    .map((el) => el.id);
+  const order = (id: string) => pageOrder.indexOf(id);
 
   const setActive = (activeId: string | undefined) => {
     for (const link of links) {
@@ -207,13 +249,30 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        share.set(entry.target.id, entry.isIntersecting ? entry.intersectionRect.height : 0);
+        const r = entry.intersectionRect;
+        slices.set(entry.target.id, entry.isIntersecting && r.height > 0 ? [r.top, r.bottom] : null);
       }
+      const ordered = [...slices.entries()].sort(([a], [b]) => order(a) - order(b));
       let activeId: string | undefined;
       let best = 0;
-      for (const [id, height] of share) {
-        if (height > best) [activeId, best] = [id, height];
-      }
+      ordered.forEach(([id, slice], i) => {
+        if (!slice) return;
+        // Subtract what the later sections cover (their union), from the bottom of the list up.
+        const covers = ordered
+          .slice(i + 1)
+          .map(([, s]) => s)
+          .filter((s): s is [number, number] => s !== null)
+          .sort((a, b) => a[0] - b[0]);
+        let visible = 0;
+        let cursor = slice[0];
+        for (const [top, bottom] of covers) {
+          if (top > cursor) visible += Math.min(top, slice[1]) - cursor;
+          cursor = Math.max(cursor, bottom);
+          if (cursor >= slice[1]) break;
+        }
+        if (cursor < slice[1]) visible += slice[1] - cursor;
+        if (visible > best) [activeId, best] = [id, visible];
+      });
       setActive(activeId);
     },
     {

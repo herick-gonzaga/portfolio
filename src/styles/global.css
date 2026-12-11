@@ -81,6 +81,67 @@
   }
 }
 
+/*
+ * Section seams (src/scripts/story.ts, motion allowed). Every <main> section is a layer stacked in
+ * page order (z-index set by the script); light sections without their own background get the mist
+ * one, so a section held underneath never shows through. Where dark meets light the incoming
+ * section has rounded top corners (.seam-in) and the outgoing one scales and dims under it
+ * (transform set by the script, .seam-shade fades to 50%). On touch, where nothing slides under the
+ * corners, .seam-corners paints the outgoing ink behind them.
+ */
+.seam-layer {
+  --seam-radius: 28px;
+  position: relative;
+}
+
+.seam-layer[data-tone='light']:not(.bg-surface) {
+  background-color: var(--color-mist);
+}
+
+.seam-in {
+  border-top-left-radius: var(--seam-radius);
+  border-top-right-radius: var(--seam-radius);
+}
+
+.seam-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-color: #05070d;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seam-corners {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: var(--seam-radius);
+  background:
+    radial-gradient(circle at 100% 100%, transparent calc(var(--seam-radius) - 0.5px), var(--color-ink) var(--seam-radius))
+      0 0 / var(--seam-radius) var(--seam-radius) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--seam-radius) - 0.5px), var(--color-ink) var(--seam-radius))
+      100% 0 / var(--seam-radius) var(--seam-radius) no-repeat;
+  pointer-events: none;
+}
+
+@media print {
+  .seam-layer {
+    transform: none !important;
+  }
+
+  .seam-in {
+    border-radius: 0;
+  }
+
+  .seam-shade,
+  .seam-corners {
+    display: none;
+  }
+}
+
 /* 2px cobalt bar at the very top, scaled by scroll progress. Above the navbar (z-50). */
 .scroll-progress {
   position: fixed;

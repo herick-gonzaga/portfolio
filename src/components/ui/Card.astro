@@ -5,7 +5,8 @@
  * `padding="list"` keeps the horizontal padding but uses 8px vertical padding (row lists).
  * `padding="featured"` uses 40px from 900px (24px below), for the featured project.
  * Hover lifts 2px with the spec's single shadow; no hover motion under prefers-reduced-motion.
- * `reveal` marks the card for the scroll reveal (data-reveal, see src/scripts/motion.ts).
+ * `reveal` marks the card for the scroll reveal (data-reveal, see src/scripts/motion.ts); `enter`
+ * hands its entrance to src/scripts/story.ts instead (data-enter, e.g. "rules" for the About facts).
  * `spotlight` adds a soft cobalt glow that follows the cursor and lights the border near it;
  * `tilt` (implies spotlight) also tilts the card up to 3deg toward the cursor, under a light sheen. Both are driven
  * by src/scripts/interactions.ts through --spot-x/--spot-y and --tilt-x/--tilt-y.
@@ -25,6 +26,10 @@ interface Props {
   tilt?: boolean;
   /** Project slug, rendered as data-project; global.css keys the featured cards' view-transition names on it. */
   project?: string;
+  /** Custom scroll entrance run by src/scripts/story.ts (data-enter). */
+  enter?: string;
+  /** Localized label of the cursor pill shown over the card (src/scripts/cursor.ts). */
+  cursorLabel?: string;
   class?: string;
 }
 
@@ -37,6 +42,8 @@ const {
   spotlight = false,
   tilt = false,
   project,
+  enter,
+  cursorLabel,
   class: className,
 } = Astro.props;
 ---
@@ -53,6 +60,8 @@ const {
   data-spotlight={spotlight || tilt ? '' : undefined}
   data-tilt={tilt ? '' : undefined}
   data-project={project}
+  data-enter={enter}
+  data-cursor-label={cursorLabel}
 >
   <slot />
 </Tag>
