@@ -15,6 +15,8 @@
  * - No intro on a reload in the same session, after a language switch, under
  *   prefers-reduced-motion, without JavaScript or on a 404 page.
  * - The canvas holds no focus: Tab during the intro moves focus to the page.
+ * - Clicking the navbar's "HG" logo (1440 and 390px) reloads the page at the top without the #hash
+ *   and replays the intro, which ends on the visible hero.
  */
 import { sleep } from './lib/browser.mjs';
 
@@ -265,6 +267,40 @@ async function checkNoIntro(t, browser, baseUrl) {
   await notFound.close();
 }
 
+async function checkBrandReload(t, browser, url, route, width) {
+  const at = `${route.path} @${width} brand`;
+  const page = await browser.newPage({ width, height: width < 900 ? 844 : 900, intro: true });
+  await page.reducedMotion(false);
+  await page.goto(url + '#projects');
+  await page.waitFor(() => document.documentElement.classList.contains('intro-done'), { timeout: 4000 });
+  await page.eval(() => window.scrollTo(0, 2000));
+  await sleep(300);
+  t.eq(await page.eval(() => sessionStorage.getItem('intro-seen')), '1', `${at}: the intro is marked as seen before the click`);
+  const before = page.loads;
+  await page.click(await page.center('[data-navbar] [data-brand-top]', { scroll: false }));
+  const start = Date.now();
+  while (page.loads <= before && Date.now() - start < 15000) await sleep(20);
+  await page.waitFor(() => document.readyState === 'complete');
+  const after = await page.eval(() => ({
+    path: location.pathname,
+    hash: location.hash,
+    y: Math.round(window.scrollY),
+    intro: document.documentElement.classList.contains('intro'),
+  }));
+  t.ok(page.loads > before, `${at}: clicking the "HG" logo reloads the page`);
+  t.eq(after, { path: route.path, hash: '', y: 0, intro: true }, `${at}: the reload lands at the top, drops the #hash and replays the intro`);
+  const done = await page.waitFor(() => document.documentElement.classList.contains('intro-done'), { timeout: 4000 });
+  await page.settle();
+  const settled = await page.eval(() => ({
+    y: Math.round(window.scrollY),
+    heroTop: Math.round(document.getElementById('top').getBoundingClientRect().top),
+    h1: Number(getComputedStyle(document.querySelector('#top h1')).opacity),
+  }));
+  t.ok(done && settled.y === 0 && settled.heroTop <= 0 && settled.h1 === 1, `${at}: the intro ends on the visible hero, not a blank page`, JSON.stringify(settled));
+  t.eq(page.errors, [], `${at}: no page errors`);
+  await page.close();
+}
+
 export default {
   name: 'First-visit intro',
   async run({ browser, baseUrl, routes, t }) {
@@ -272,6 +308,8 @@ export default {
       const url = baseUrl + route.path;
       await checkFirstVisit(t, browser, url, route);
       await checkPhone(t, browser, url, route);
+      await checkBrandReload(t, browser, url, route, 1440);
+      await checkBrandReload(t, browser, url, route, 390);
     }
     const home = routes[0];
     await checkSkip(t, browser, baseUrl + home.path, home, 'key');

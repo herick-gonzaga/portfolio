@@ -1,6 +1,7 @@
 ---
 /**
- * Brand: the "HG" square links back to the top; the name next to it opens the "Beyond the code"
+ * Brand: the "HG" square reloads the page from the top with the first-visit intro, as on a first
+ * visit (href="#top" stays as the no-JS fallback); the name next to it opens the "Beyond the code"
  * panel (PersonalPanel.astro).
  * Sticky 72px navbar overlaying the hero. Transparent until 40px of scroll, then ink at 86%
  * with backdrop blur and a 1px ink-line border. From 900px the bar holds three quiet elements,
@@ -213,7 +214,27 @@ const sheetLinks = [...sections, { id: 'contact', label: nav.cta }];
 </style>
 
 <script>
+  import { SEEN_KEY } from '../scripts/intro-state';
+
   const SCROLL_THRESHOLD = 40;
+
+  // Brand: a full reload from the top that replays the first-visit intro, instead of a smooth
+  // scroll through the pinned sections (which could leave the page blank). Forgetting the seen key
+  // re-opens the intro gate in Base.astro; the reload drops any #hash so it lands on the hero.
+  document.querySelectorAll<HTMLAnchorElement>('[data-brand-top]').forEach((link) =>
+    link.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      try {
+        sessionStorage.removeItem(SEEN_KEY);
+      } catch {
+        // Storage blocked: the reload still lands at the top, without the intro.
+      }
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      window.scrollTo(0, 0);
+      location.replace(location.pathname + location.search);
+    }),
+  );
 
   // Scrolled state.
   const header = document.querySelector<HTMLElement>('[data-navbar]')!;
