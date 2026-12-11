@@ -182,8 +182,10 @@ const dotKind = (item: (typeof content.journey)[number]) =>
   // Item positions depend on the final text layout: measure once the web fonts are in. GSAP is
   // downloaded only with motion allowed, in parallel with the font wait.
   if (motionOk) {
-    void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), fontsReady()]).then(([{ gsap }, { ScrollTrigger }]) =>
-      arm(gsap, ScrollTrigger),
+    void Promise.all([import('gsap'), import('gsap/ScrollTrigger'), fontsReady()]).then(
+      ([{ gsap }, { ScrollTrigger }]) => arm(gsap, ScrollTrigger),
+      // The line is decorative: without the GSAP chunks the timeline stays fully drawn.
+      () => {},
     );
   }
 

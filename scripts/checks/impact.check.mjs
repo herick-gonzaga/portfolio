@@ -409,7 +409,7 @@ async function checkResilience(t, browser, route) {
   let page = await interceptedPage(browser, route.url, async (p, pg) => {
     if (p.resourceType !== 'Document') return passThrough(p, pg);
     const { body, base64Encoded } = await pg.send('Fetch.getResponseBody', { requestId: p.requestId });
-    const html = (base64Encoded ? Buffer.from(body, 'base64').toString() : body).replace(/<script>\s*document\.body\.classList\.add\('hero-ready'\);\s*<\/script>/, '');
+    const html = (base64Encoded ? Buffer.from(body, 'base64').toString() : body).replace(/<script>[^<]*document\.body\.classList\.add\('hero-ready'\);?[^<]*<\/script>/, '');
     return pg.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: p.responseHeaders, body: Buffer.from(html).toString('base64') });
   });
   await sleep(600);

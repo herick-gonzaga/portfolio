@@ -158,18 +158,20 @@ if (!reducedMotion) {
   // The chunks download in parallel with the font wait (capped at 1s from page start). Smooth
   // scrolling starts as soon as they arrive; reveals wait for the fonts as well.
   const fonts = fontsReady();
-  void Promise.all([wheel ? import('lenis') : null, import('gsap'), import('gsap/ScrollTrigger')])
-    .then(([lenisModule, gsapModule, scrollTriggerModule]) => {
+  void Promise.all([wheel ? import('lenis') : null, import('gsap'), import('gsap/ScrollTrigger')]).then(
+    ([lenisModule, gsapModule, scrollTriggerModule]) => {
       gsap = gsapModule.gsap;
       ScrollTrigger = scrollTriggerModule.ScrollTrigger;
       gsap.registerPlugin(ScrollTrigger);
       if (lenisModule) initSmoothScroll(lenisModule.default);
-      return fonts;
-    })
-    .then(() => {
-      initReveal();
-      initProgressBar();
-      refreshOnHeightChange();
-      document.documentElement.dataset.motion = 'ready';
-    });
+      return fonts.then(() => {
+        initReveal();
+        initProgressBar();
+        refreshOnHeightChange();
+        document.documentElement.dataset.motion = 'ready';
+      });
+    },
+    // Motion is progressive: without the chunks every [data-reveal] element stays in its final state.
+    () => {},
+  );
 }
