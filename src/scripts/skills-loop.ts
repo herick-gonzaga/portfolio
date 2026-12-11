@@ -27,7 +27,12 @@ import { perFrame } from './frame';
 
 let gsap: typeof GSAP | undefined;
 let gsapLoading: Promise<unknown> | undefined;
-const loadGsap = () => (gsapLoading ??= import('gsap').then((m) => (gsap = m.gsap)));
+/** Without the GSAP chunk the loop keeps working, just without its tweens. */
+const loadGsap = () =>
+  (gsapLoading ??= import('gsap').then(
+    (m) => (gsap = m.gsap),
+    () => {},
+  ));
 
 /** Seconds for the pulse to travel from one node to the next (= auto-cycle interval). */
 const CYCLE_S = 5;
